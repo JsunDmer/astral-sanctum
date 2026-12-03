@@ -81,27 +81,36 @@ export function drawRewardOverlay(
   return hits;
 }
 
-/** Run结局：登顶或失败 */
-export function drawEndOverlay(ctx: CanvasRenderingContext2D, run: RunState, now: number): MenuHit {
+/** Run结局：登顶或失败。summary为入档结果（星尘收益/新纪录） */
+export function drawEndOverlay(ctx: CanvasRenderingContext2D, run: RunState, summary: { dustGained: number; newBest: boolean; won: boolean }, now: number): MenuHit {
   dim(ctx, 0.85);
   const won = run.phase === 'won';
   ctx.textAlign = 'center';
   ctx.font = `bold 36px ${SERIF}`;
   ctx.fillStyle = won ? '#e8b34b' : '#ff6b5e';
-  ctx.fillText(won ? '塔 顶 登 顶 ！' : '挑 战 失 败', VIEW_W / 2, 250);
+  ctx.fillText(won ? '塔 顶 登 顶 ！' : '挑 战 失 败', VIEW_W / 2, 236);
   ctx.font = `15px ${SERIF}`;
   ctx.fillStyle = '#c8ccd6';
-  ctx.fillText(`到达第 ${run.floor} / ${TOWER_TOTAL} 层 · 遗物 ${run.relics.length} 件`, VIEW_W / 2, 292);
+  ctx.fillText(`到达第 ${run.floor} / ${TOWER_TOTAL} 层 · 遗物 ${run.relics.length} 件`, VIEW_W / 2, 278);
   if (run.relics.length > 0) {
     const names = run.relics.map(id => RELICS.find(r => r.id === id)?.name ?? id).join('、');
     ctx.font = `12px ${SERIF}`;
     ctx.fillStyle = '#7a8090';
-    ctx.fillText(names, VIEW_W / 2, 320);
+    ctx.fillText(names, VIEW_W / 2, 306);
+  }
+  // 星尘收益与新纪录
+  ctx.font = `bold 20px ${MONO}`;
+  ctx.fillStyle = '#e8b34b';
+  ctx.fillText(`星尘 +${summary.dustGained}`, VIEW_W / 2, 360);
+  if (summary.newBest) {
+    ctx.font = `bold 14px ${SERIF}`;
+    ctx.fillStyle = `rgba(232,179,75,${0.6 + 0.4 * Math.sin(now * 4)})`;
+    ctx.fillText('◆ 新 纪 录 ◆', VIEW_W / 2, 392);
   }
   const blink = 0.5 + 0.5 * Math.sin(now * 4);
   ctx.font = `14px ${SERIF}`;
   ctx.fillStyle = `rgba(232,179,75,${0.4 + 0.6 * blink})`;
-  ctx.fillText('按 R 或点击任意处 开始新的挑战', VIEW_W / 2, 396);
+  ctx.fillText('点击任意处 或按 Enter 返回大厅', VIEW_W / 2, 444);
   ctx.textAlign = 'left';
   return { x: 0, y: 0, w: VIEW_W, h: VIEW_H };
 }
