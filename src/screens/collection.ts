@@ -43,15 +43,15 @@ export function drawCollection(ctx: CanvasRenderingContext2D, save: MetaSave, ta
   });
 
   const frame = frameAt(CHAR_ANIMS.idle, now);
-  if (tab === 'heroes') drawHeroes(ctx, save, assets, frame, now);
+  if (tab === 'heroes') drawHeroes(ctx, save, assets, frame, now, hits);
   else if (tab === 'relics') drawRelics(ctx, save, now);
   else drawEnemies(ctx, save, now);
 
-  footer(ctx, 'Esc 返回大厅 · 点击页签切换');
+  footer(ctx, 'Esc 返回大厅 · 点击页签切换 · 点击英雄卡查看档案');
   return hits;
 }
 
-function drawHeroes(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Assets, frame: number, now: number): void {
+function drawHeroes(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Assets, frame: number, now: number, hits: Hit[]): void {
   const ids = Object.keys(PARTY);
   const CW = 196, CH = 320, GAP = 14;
   const x0 = (VIEW_W - (ids.length * CW + (ids.length - 1) * GAP)) / 2;
@@ -85,8 +85,9 @@ function drawHeroes(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Asset
     ctx.font = `11px ${SERIF}`;
     ctx.fillStyle = FAINT;
     ctx.fillText(`${sk.name} · ${sk2.name}`, x + CW / 2, y + 278);
-    ctx.fillText('点击「队伍编成」调整上场', x + CW / 2, y + 300);
+    ctx.fillText('点击查看英雄档案', x + CW / 2, y + 300);
     ctx.textAlign = 'left';
+    hits.push({ x, y, w: CW, h: CH, id: `heroinfo:${id}` });
     // 呼吸微光
     const glow = 0.12 + 0.08 * Math.sin(now * 2 + i);
     ctx.strokeStyle = `rgba(232,179,75,${glow})`;

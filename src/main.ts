@@ -28,15 +28,17 @@ import { drawTitle } from './screens/title';
 import { drawHub } from './screens/hub';
 import { drawParty } from './screens/party';
 import { drawCollection, type CollectionTab } from './screens/collection';
+import { drawHeroDetail } from './screens/hero';
 import { drawGacha, emptyGachaView, type GachaView } from './screens/gacha';
 import { drawMap } from './screens/map';
+import { PARTY } from '../config/battle';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 canvas.width = VIEW_W;
 canvas.height = VIEW_H;
 const ctx = canvas.getContext('2d')!;
 
-type Screen = 'title' | 'hub' | 'party' | 'collection' | 'gacha' | 'map' | 'battle' | 'reward' | 'end';
+type Screen = 'title' | 'hub' | 'party' | 'collection' | 'hero' | 'gacha' | 'map' | 'battle' | 'reward' | 'end';
 
 let save: MetaSave = defaultSave();
 let screen: Screen = 'title';
@@ -51,6 +53,7 @@ let prev: BattleState | null = null;
 let buttons: Button[] = [];
 let shellHits: Hit[] = [];
 let selectedHero: string | null = null;
+let heroViewId: string | null = null;
 let colTab: CollectionTab = 'heroes';
 let gachaView: GachaView = emptyGachaView();
 
@@ -200,6 +203,7 @@ window.addEventListener('keydown', ev => {
   if (k === 'escape') {
     if (screen === 'hub') screen = 'title';
     else if (screen === 'party' || screen === 'collection') screen = 'hub';
+    else if (screen === 'hero') screen = 'collection';
     else if (screen === 'gacha') {
       if (gachaView.results) gachaView = emptyGachaView();
       else screen = 'hub';
@@ -231,6 +235,11 @@ window.addEventListener('keydown', ev => {
   }
   if (screen === 'end') {
     if (k === 'enter' || k === ' ') goHub();
+    return;
+  }
+  if (screen === 'hero') {
+    if (k === 'arrowleft') cycleHero(-1);
+    else if (k === 'arrowright') cycleHero(1);
     return;
   }
   if (screen === 'party' && selectedHero) {
@@ -280,20 +289,32 @@ canvas.addEventListener('click', ev => {
   }
 });
 
+function cycleHero(dir: number): void {
+  if (!heroViewId) return;
+  const ids = Object.keys(PARTY);
+  const i = ids.indexOf(heroViewId);
+  heroViewId = ids[(i + dir + ids.length) % ids.length];
+}
+
 function handleShellHit(id: string): void {
   if (id === 'enter') { screen = 'hub'; return; }
   if (id === 'help') { helpOpen = true; return; }
   if (id === 'closeHelp') { helpOpen = false; return; }
   if (id === 'back') {
     if (screen === 'hub') screen = 'title';
+    else if (screen === 'hero') screen = 'collection';
     else if (screen === 'gacha' && gachaView.results) gachaView = emptyGachaView();
     else if (screen !== 'map') screen = 'hub';
     return;
   }
+  if (id === 'prev') { cycleHero(-1); return; }
+  if (id === 'next') { cycleHero(1); return; }
   if (id === 'nav:tower') { startRun(); return; }
   if (id === 'nav:party') { selectedHero = null; screen = 'party'; return; }
   if (id === 'nav:collection') { screen = 'collection'; return; }
   if (id === 'nav:gacha') { gachaView = emptyGachaView(); screen = 'gacha'; return; }
+
+  if (id.startsWith('heroinfo:')) { heroViewId = id.slice(9); screen = 'hero'; return; }
 
   if (id.startsWith('hero:')) {
     const hero = id.slice(5);
@@ -356,6 +377,7 @@ function loop(): void {
       else if (screen === 'hub') shellHits = drawHub(ctx, save, now);
       else if (screen === 'party') shellHits = drawParty(ctx, save, assets, now, selectedHero);
       else if (screen === 'collection') shellHits = drawCollection(ctx, save, colTab, now, assets);
+      else if (screen === 'hero' && heroViewId) shellHits = drawHeroDetail(ctx, save, heroViewId, now, assets);
       else if (screen === 'gacha') shellHits = drawGacha(ctx, save, gachaView, now, assets);
       else if (screen === 'map' && run) shellHits = drawMap(ctx, run, save, now);
     }
@@ -388,6 +410,8 @@ if (import.meta.env.DEV) {
     get bestFloor() { return save.bestFloor; },
     get order() { return save.partyOrder.join(','); },
     get gacha() { return gachaView.results ? gachaView.results.length : 0; },
+    get hero() { return heroViewId; },
+    get hits() { return shellHits.length; },
     forceLose() { if (state && screen === 'battle') state.result = 'lose'; },
   };
 }

@@ -40,6 +40,8 @@ export interface EntrySkill {
 
 export interface CharacterConfig {
   id: string; name: string; cls: string; color: string;
+  role: string;               // 四连定位标签（图鉴/编队展示）
+  lore: string;               // 一句话档案（图鉴详情）
   spd: number; hp: number; atk: number; mag: number; def: number; res: number;
   slot: 0 | 1 | 2;            // 绑定槽位：前卫与后备成对
   front: boolean;             // 初始是否前卫
