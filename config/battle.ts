@@ -44,6 +44,7 @@ export const COMBO = {
 export const PARTY: Record<string, CharacterConfig> = {
   swordsman: {
     id: 'swordsman', name: '剑士·艾伦', cls: '剑圣', color: '#e05a4e',
+    role: '破防主力', lore: '王国骑士团的前剑术教官，因不满贵族指挥而离队。剑是他唯一的言语。',
     spd: 110, hp: 1600, atk: 150, mag: 30, def: 25, res: 18,
     slot: 0, front: true,
     basic: { power: 0.8 },
@@ -52,6 +53,7 @@ export const PARTY: Record<string, CharacterConfig> = {
   },
   fighter: {
     id: 'fighter', name: '格斗家·凛', cls: '刺客', color: '#e0a44e',
+    role: '倒地段', lore: '贫民窟出身的街头格斗家，用一双腿打出了自己的名字。快，是弱者唯一的公平。',
     spd: 100, hp: 1400, atk: 140, mag: 25, def: 20, res: 15,
     slot: 1, front: true,
     basic: { power: 0.8 },
@@ -60,6 +62,7 @@ export const PARTY: Record<string, CharacterConfig> = {
   },
   lancer: {
     id: 'lancer', name: '枪兵·凯', cls: '龙骑', color: '#4e9de0',
+    role: '挑飞段', lore: '守过三年边境烽火的龙骑兵。话不多，但应下的事从不失言。',
     spd: 95, hp: 1500, atk: 145, mag: 30, def: 22, res: 16,
     slot: 2, front: true,
     basic: { power: 0.8 },
@@ -68,6 +71,7 @@ export const PARTY: Record<string, CharacterConfig> = {
   },
   guard: {
     id: 'guard', name: '重装兵·布隆', cls: '骑士', color: '#7a8494',
+    role: '落地追击', lore: '退役的王国重装卫兵，如今在协会守门。盾牌上刻着阵亡同袍的名字。',
     spd: 80, hp: 2200, atk: 110, mag: 20, def: 45, res: 30,
     slot: 0, front: false,
     basic: { power: 0.8 },
@@ -76,6 +80,7 @@ export const PARTY: Record<string, CharacterConfig> = {
   },
   healer: {
     id: 'healer', name: '治疗师·梅', cls: '祭司', color: '#5ec98a',
+    role: '治疗续航', lore: '巡回教会的年轻祭司。她说，伤者呻吟的地方就是神殿。',
     spd: 90, hp: 1200, atk: 60, mag: 130, def: 15, res: 35,
     slot: 1, front: false,
     basic: { power: 0.8 },
@@ -84,6 +89,7 @@ export const PARTY: Record<string, CharacterConfig> = {
   },
   mage: {
     id: 'mage', name: '法师·瑟蕾娜', cls: '元素法师', color: '#a06ee0',
+    role: '魔法挑飞', lore: '魔法学院的退学生，因研究禁忌元素论而被除名。火球是她最温和的辩词。',
     spd: 85, hp: 1100, atk: 50, mag: 150, def: 12, res: 32,
     slot: 2, front: false,
     basic: { power: 0.8 },
