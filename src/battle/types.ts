@@ -56,10 +56,20 @@ export interface BossSkillConfig {
   selfDefBuff?: number;
 }
 
+/** 敌种韧性剖面（设计文档2.2.4）：决定免疫段与追击倍率变体 */
+export type EnemyProfile = 'normal' | 'heavy' | 'colossus' | 'flying' | 'spirit';
+export const PROFILE_NAMES: Record<EnemyProfile, string> = {
+  normal: '普通', heavy: '重甲型', colossus: '巨躯型', flying: '飞行型', spirit: '灵体型',
+};
+
 export interface BossConfig {
-  id: string; name: string; color: string;
+  id: string; name: string; title?: string; color: string;
+  profile?: EnemyProfile;
+  hue?: number;               // 立绘色相偏移（同一占位素材区分外观）
   spd: number; hp: number; atk: number; def: number; res: number;
   toughness: Record<Exclude<ComboTag, 'none'>, number>;
+  comboImmune?: ComboTag[];   // 永久免疫段位：巨躯=倒地，飞行=挑飞，灵体=破防
+  smashMul?: number;          // 落地追击倍率覆盖（巨躯2.0，飞行2.2）
   skills: BossSkillConfig[];
 }
 

@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { createBattle, unitById } from '../src/battle/state';
 import { bossTurn, stepBattle, autoPlayerAction } from '../src/battle/engine';
-import { PARTY, BOSS, RULES } from '../config/battle';
+import { PARTY, RULES } from '../config/battle';
+import { ENEMIES } from '../config/enemies';
 
+const BOSS = ENEMIES.ironGuard;
 function battle() { return createBattle(PARTY, BOSS); }
 
 describe('Boss回合', () => {

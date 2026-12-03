@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { project, unitPos, bossPos, STAGE, VIEW_W } from '../src/ui/stage';
 import { createBattle, unitById } from '../src/battle/state';
-import { PARTY, BOSS } from '../config/battle';
+import { PARTY } from '../config/battle';
+import { ENEMIES } from '../config/enemies';
+
+const BOSS = ENEMIES.ironGuard;
 
 describe('舞台投影', () => {
   it('远边(v=0)在farY，近边(v=1)在nearY', () => {

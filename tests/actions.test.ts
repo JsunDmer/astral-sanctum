@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { createBattle, unitById } from '../src/battle/state';
 import { playerAttack, doSwitch, availableActions } from '../src/battle/actions';
-import { PARTY, BOSS, SKILLS, RULES, COMBO } from '../config/battle';
+import { PARTY, SKILLS, RULES, COMBO } from '../config/battle';
+import { ENEMIES } from '../config/enemies';
+
+const BOSS = ENEMIES.ironGuard;
 
 function battle() {
   const s = createBattle(PARTY, BOSS);

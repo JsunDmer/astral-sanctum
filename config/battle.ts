@@ -3,7 +3,7 @@
  * 为什么集中在此：设计文档要求所有参数走配置，调平衡时只改这一个文件。
  * 数值来源：docs/game-design-complete.md 第二章战斗示例 + 第五章技能示例。
  */
-import type { CharacterConfig, BossConfig, SkillConfig } from '../src/battle/types';
+import type { CharacterConfig, SkillConfig } from '../src/battle/types';
 
 /** ATB与战斗规则常量 */
 export const RULES = {
@@ -120,14 +120,4 @@ export const SKILLS: Record<string, SkillConfig> = {
   fireWall: { id: 'fireWall', name: '炎之壁', kind: 'buff', power: 0, tag: 'none', comboPower: 0, cdTicks: 40, delay: 0, desc: '全队攻击+25% 20tick', teamBuff: { atkPct: 0.25, duration: 20 } },
 };
 
-/** Boss：铁壁守卫（重甲型：破防值门槛高、倒地韧性低），设计文档2.2.4 */
-export const BOSS: BossConfig = {
-  id: 'boss', name: '铁壁守卫', color: '#c0392b',
-  spd: 120, hp: 8000, atk: 150, def: 120, res: 60,
-  toughness: { break: 180, topple: 80, launch: 100, smash: 120 },
-  skills: [
-    { id: 'bossCleave', name: '普通劈砍', power: 1.0, target: 'single', delay: 0, desc: '单体攻击' },
-    { id: 'bossSweep', name: '横扫', power: 0.6, target: 'all', delay: -200, desc: '全体攻击' },
-    { id: 'bossRecover', name: '回复架势', power: 0, target: 'self', delay: 0, clearsBreak: true, selfDefBuff: 0.2, desc: '清除破防并强化自身' },
-  ],
-};
+// 敌种数据表已迁移到 config/enemies.ts（ENEMIES），本文件只保留我方与通用规则

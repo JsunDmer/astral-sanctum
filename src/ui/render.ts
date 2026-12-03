@@ -4,11 +4,11 @@
  * 逻辑层零依赖：只读BattleState，动画由FxLayer真实时间驱动。
  */
 import { RULES, SKILLS, COMBO } from '../../config/battle';
-import { COMBO_NAMES, type BattleState, type ComboTag, type Unit } from '../battle/types';
+import { COMBO_NAMES, PROFILE_NAMES, type BattleState, type ComboTag, type Unit } from '../battle/types';
 import { ticksToReady } from '../battle/atb';
 import { availableActions } from '../battle/actions';
 import { benchOf, unitById } from '../battle/state';
-import { breakPowerOf } from '../battle/combo';
+import { breakPowerOf, isStageImmune, nextAdvanceableStage } from '../battle/combo';
 import { Assets, CHAR_ANIMS, BOSS_ANIMS, CHAR_FRAME, BOSS_FRAME, frameAt, type AnimSpec } from './sprites';
 import { FxLayer } from './fx';
 import { VIEW_W, VIEW_H, unitPos, bossPos, posOf, type Projected } from './stage';
@@ -173,6 +173,7 @@ function drawBoss(ctx: CanvasRenderingContext2D, s: BattleState, assets: Assets,
   ctx.ellipse(p.x, p.y + 5, size * 0.32, size * 0.08, 0, 0, Math.PI * 2);
   ctx.fill();
   if (b.frozen) ctx.filter = 'saturate(0.5) brightness(1.2) hue-rotate(160deg)';
+  else if (b.cfg.hue) ctx.filter = `hue-rotate(${b.cfg.hue}deg)`;
   // Boss朝右（面向我方），素材本身朝右不翻转；突进+x
   const lunge = spec === BOSS_ANIMS.attack ? Math.sin(Math.min(1, (now - fx.bossAttackStart) * 3) * Math.PI) * 34 : 0;
   ctx.drawImage(assets.boss, frame * BOSS_FRAME, spec.row * BOSS_FRAME, BOSS_FRAME, BOSS_FRAME,
@@ -212,6 +213,7 @@ function bossHeadline(s: BattleState): { title: string; sub: string; color: stri
   const b = s.boss;
   const left = Math.max(0, b.comboUntil - s.tick);
   if (b.comboState === 'none') {
+    if (isStageImmune(b.cfg, 'break')) return { title: '破防免疫', sub: '无法连携 · 只能硬拼输出', color: '#8ab8d8' };
     if (s.tick < b.immuneUntil) return { title: '连携免疫', sub: `${Math.ceil(b.immuneUntil - s.tick)}t · 只能推进到破防`, color: '#3fd8c2' };
     if (s.tick < b.exhaustUntil) return { title: '力竭', sub: `防御-20% · ${Math.ceil(b.exhaustUntil - s.tick)}t`, color: '#b48aff' };
     return null;
@@ -231,6 +233,12 @@ function drawBossPanel(ctx: CanvasRenderingContext2D, s: BattleState, now: numbe
   // 状态签先排版（决定面板高度）
   ctx.font = '11px sans-serif';
   const chips: { text: string; color: string }[] = [];
+  if (b.cfg.profile && b.cfg.profile !== 'normal') {
+    chips.push({ text: PROFILE_NAMES[b.cfg.profile], color: '#c9a06a' });
+  }
+  for (const t of b.cfg.comboImmune ?? []) {
+    chips.push({ text: `${COMBO_NAMES[t]}免疫`, color: GEM[t] });
+  }
   if (b.comboState === 'break') {
     chips.push({ text: `破防 防御-${Math.round(COMBO.breakDefDown * 100)}%`, color: GEM.break });
   }
@@ -266,7 +274,7 @@ function drawBossPanel(ctx: CanvasRenderingContext2D, s: BattleState, now: numbe
   const nameW = ctx.measureText(b.cfg.name).width;
   ctx.font = `12px ${SERIF}`;
   ctx.fillStyle = 'rgba(232,179,75,0.55)';
-  ctx.fillText('· 遗迹的看守者', ix + nameW + 8, cy + 17);
+  if (b.cfg.title) ctx.fillText(`· ${b.cfg.title}`, ix + nameW + 8, cy + 17);
   ctx.font = `12px ${MONO}`;
   ctx.fillStyle = '#7a8090';
   ctx.textAlign = 'right';
@@ -296,7 +304,7 @@ function drawBossPanel(ctx: CanvasRenderingContext2D, s: BattleState, now: numbe
   ctx.fillRect(ix + barW * RULES.bossPreviewAt / RULES.gaugeMax, cy - 3, 1, 12);
   ctx.font = `bold 12px ${MONO}`;
   ctx.fillStyle = frozen ? '#7ee8d8' : '#e8b34b';
-  ctx.fillText(frozen ? '❄ 冻结' : `${ticksToReady(s, 'boss').toFixed(1)}t`, ix + barW + 8, cy + 7);
+  ctx.fillText(frozen ? '❄ 冻结' : `${ticksToReady(s, b.cfg.id).toFixed(1)}t`, ix + barW + 8, cy + 7);
   cy += 12;
 
   // 预告签（固定高度，避免面板跳动）
@@ -333,6 +341,9 @@ function drawBossPanel(ctx: CanvasRenderingContext2D, s: BattleState, now: numbe
   } else if (s.tick < b.immuneUntil) {
     ctx.fillStyle = '#3fd8c2';
     ctx.fillText('连携免疫中 · 只能推进到破防', x + W - PAD, cy + 10);
+  } else if (isStageImmune(b.cfg, 'break')) {
+    ctx.fillStyle = '#8ab8d8';
+    ctx.fillText('破防免疫 · 无法连携，全力输出', x + W - PAD, cy + 10);
   } else {
     ctx.fillStyle = '#c8ccd6';
     const tough = b.cfg.toughness.break * (s.tick < b.immuneUntil ? 1 + COMBO.immunityToughBonus : 1);
@@ -342,14 +353,32 @@ function drawBossPanel(ctx: CanvasRenderingContext2D, s: BattleState, now: numbe
   ctx.textAlign = 'left';
   cy += 18;
 
-  // 四段：宝石+段名+进度条。当前段=剩余时间，下一段=韧性累积/韧性
+  // 四段：宝石+段名+进度条。当前段=剩余时间，下一段=韧性累积/韧性；免疫段灰显"免疫"
+  const adv = nextAdvanceableStage(b);
   const cell = IW / 4;
   tags.forEach((t, i) => {
     const cx = ix + i * cell;
     const reached = curIdx >= 0 && i <= curIdx;
     const current = i === curIdx;
-    const next = i === curIdx + 1 || (curIdx < 0 && i === 0);
+    const next = t === adv && !current;
     const gx = cx + 11, gy = cy + 11;
+    if (isStageImmune(b.cfg, t)) {
+      diamond(ctx, gx, gy, 9, '#20242e', false);
+      ctx.font = `bold 13px ${SERIF}`;
+      ctx.fillStyle = '#4a5060';
+      ctx.fillText(COMBO_NAMES[t], cx + 24, gy + 5);
+      ctx.font = `10px ${MONO}`;
+      ctx.fillStyle = '#4a5060';
+      ctx.fillText('免疫', cx, cy + 42);
+      if (i < 3) {
+        ctx.strokeStyle = '#2a2e3a';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx + cell - 9, gy); ctx.lineTo(cx + cell - 3, gy);
+        ctx.stroke();
+      }
+      return;
+    }
     if (next && s.result === 'ongoing') {
       ctx.strokeStyle = `rgba(232,179,75,${0.35 + 0.35 * Math.sin(now * 5)})`;
       ctx.lineWidth = 1.5;
@@ -417,7 +446,8 @@ function drawBossPanel(ctx: CanvasRenderingContext2D, s: BattleState, now: numbe
 /** 4.2 右侧行动顺序轴 */
 function drawTimeline(ctx: CanvasRenderingContext2D, s: BattleState): void {
   const x = VIEW_W - 168, y = 26, w = 142;
-  const ids = [...s.units.filter(u => u.alive && u.front).map(u => u.cfg.id), 'boss'];
+  const bossId = s.boss.cfg.id;
+  const ids = [...s.units.filter(u => u.alive && u.front).map(u => u.cfg.id), bossId];
   const order = ids.map(id => ({ id, t: ticksToReady(s, id) })).sort((a, b) => a.t - b.t);
   const h = 34 + order.length * 34;
   panel(ctx, x, y, w, h);
@@ -426,7 +456,7 @@ function drawTimeline(ctx: CanvasRenderingContext2D, s: BattleState): void {
   ctx.fillText('行 动 顺 序', x + 12, y + 20);
   order.forEach((o, i) => {
     const iy = y + 32 + i * 34;
-    const isBoss = o.id === 'boss';
+    const isBoss = o.id === bossId;
     const active = i === 0;
     const u = isBoss ? null : unitById(s, o.id);
     const sz = active ? 26 : 22;
@@ -459,11 +489,11 @@ function drawCommandBar(ctx: CanvasRenderingContext2D, s: BattleState, now: numb
   if (!s.activeUnitId || s.result !== 'ongoing') return [];
   const u = unitById(s, s.activeUnitId);
   const acts = availableActions(s, s.activeUnitId);
-  const order: ComboTag[] = ['none', 'break', 'topple', 'launch', 'smash'];
-  const nextTag = order[order.indexOf(s.boss.comboState) + 1];
+  const nextTag = nextAdvanceableStage(s.boss);
+  const breakImmune = isStageImmune(s.boss.cfg, 'break');
   const breakT = s.boss.cfg.toughness.break * (s.tick < s.boss.immuneUntil ? 1 + COMBO.immunityToughBonus : 1);
-  const canShatter = (bp: number) => s.boss.comboState === 'none' && bp > 0 && s.boss.accum.break + bp >= breakT;
-  const bpActive = s.boss.comboState === 'none'; // 破防期间破防值不再累积，卡片不显示+N
+  const canShatter = (bp: number) => !breakImmune && s.boss.comboState === 'none' && bp > 0 && s.boss.accum.break + bp >= breakT;
+  const bpActive = s.boss.comboState === 'none' && !breakImmune; // 破防期间/破防免疫时破防值不累积，卡片不显示+N
 
   // 当前角色名牌（左下）
   const nx = 36, ny = VIEW_H - 118;
