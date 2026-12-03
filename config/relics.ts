@@ -36,12 +36,12 @@ export function modsOf(relicIds: string[]): BattleMods {
   return mods;
 }
 
-/** 层间奖励：从未拥有的遗物中随机抽3张（不足3张时返回剩余） */
-export function rollRewards(owned: string[], rng: () => number = Math.random): RelicDef[] {
+/** 层间奖励：从未拥有的遗物中随机抽 count 张（精英战4选1，不足时返回剩余） */
+export function rollRewards(owned: string[], rng: () => number = Math.random, count = 3): RelicDef[] {
   const pool = RELICS.filter(r => !owned.includes(r.id));
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  return pool.slice(0, 3);
+  return pool.slice(0, count);
 }
