@@ -1,0 +1,125 @@
+/**
+ * 玩家指令执行：普攻/技能/切换（设计文档2.3、2.4.2）。
+ * 所有伤害与状态变更都走这里，保证UI与单测同一套逻辑。
+ */
+import { RULES, SKILLS, COMBO } from '../../config/battle';
+import type { Action, BattleState, ComboTag, SkillConfig, Unit } from './types';
+import { addLog, benchOf, checkResult, effAtk, unitById } from './state';
+import { addBreakPower, bossDamageTakenMul, bossEffectiveDef, tryComboAdvance } from './combo';
+
+/** 当前行动者可选的指令（冷却/切换CD过滤后），供UI渲染按钮 */
+export function availableActions(s: BattleState, unitId: string): Action[] {
+  const u = unitById(s, unitId);
+  const acts: Action[] = [{ type: 'basic' }];
+  for (const id of u.cfg.skills) {
+    if ((u.cooldowns[id] ?? 0) <= 0) acts.push({ type: 'skill', skillId: id });
+  }
+  const bench = benchOf(s, u);
+  if (bench && bench.alive && s.tick >= s.slotSwitchReadyAt[u.cfg.slot]) {
+    acts.push({ type: 'switch' });
+  }
+  return acts;
+}
+
+/**
+ * 执行攻击（skillId=null为普攻）。
+ * 伤害公式：atk×power×100/(100+def)，再乘Boss受伤倍率与状态加成。
+ */
+export function playerAttack(s: BattleState, unitId: string, skillId: string | null): void {
+  const u = unitById(s, unitId);
+  const skill: SkillConfig | null = skillId ? SKILLS[skillId] : null;
+  if (skillId && !skill) throw new Error(`未知技能: ${skillId}`);
+  if (skill && (u.cooldowns[skillId!] ?? 0) > 0) throw new Error(`技能冷却中: ${skillId}`);
+
+  if (skill && (skill.kind === 'buff' || skill.kind === 'heal')) {
+    applySupport(s, u, skill);
+  } else {
+    const power = skill ? skill.power : u.cfg.basic.power;
+    const comboPower = skill ? skill.comboPower : 0;
+    const tag: ComboTag = skill ? skill.tag : 'none';
+    const isMagic = skill?.kind === 'magic';
+    const atkStat = isMagic ? u.cfg.mag : effAtk(u, s.tick);
+    const defense = isMagic ? s.boss.cfg.res : bossEffectiveDef(s);
+    let dmg = atkStat * power * (100 / (100 + defense));
+    dmg *= bossDamageTakenMul(s);
+    if (skill?.bonusVsState && s.boss.comboState === skill.bonusVsState) {
+      dmg *= 1 + (skill.bonusPct ?? 0);
+    }
+    // 落地追击段命中时×3倍（设计文档2.2.1）
+    const smashing = tag === 'smash' && s.boss.comboState === 'launch';
+    if (smashing) dmg *= COMBO.smashMultiplier;
+    s.boss.hp = Math.max(0, s.boss.hp - dmg);
+    addLog(s, `${u.cfg.name} 使用 ${skill ? skill.name : '普攻'}，造成 ${Math.round(dmg)} 伤害${smashing ? '（×3落地追击！）' : ''}`, 'player');
+    addBreakPower(s, power);
+    tryComboAdvance(s, tag, comboPower);
+  }
+
+  // 行动后槽值：普攻保留200，技能取迟滞值
+  u.gauge = skill ? skill.delay : RULES.basicRetainGauge;
+  if (skill && skill.cdTicks > 0) u.cooldowns[skill.id] = skill.cdTicks;
+  s.activeUnitId = null;
+  checkResult(s);
+}
+
+/** buff/heal类技能：不攻击Boss，只影响己方 */
+function applySupport(s: BattleState, u: Unit, skill: SkillConfig): void {
+  if (skill.kind === 'heal') {
+    const targets = skill.healAll ? s.units.filter(x => x.alive) : [u];
+    for (const t of targets) {
+      t.hp = Math.min(t.maxHp, t.hp + t.maxHp * (skill.healPct ?? 0));
+    }
+    addLog(s, `${u.cfg.name} 使用 ${skill.name}，回复${skill.healAll ? '全队' : '自身'}HP`, 'player');
+  } else {
+    const buff = skill.selfBuff ?? skill.teamBuff;
+    if (!buff) throw new Error(`buff技能缺少效果配置: ${skill.id}`);
+    const targets = skill.selfBuff ? [u] : s.units.filter(x => x.alive && x.front);
+    for (const t of targets) {
+      t.buffs.push({
+        atkPct: buff.atkPct ?? 0, defPct: buff.defPct ?? 0, resPct: buff.resPct ?? 0,
+        until: s.tick + buff.duration, source: skill.id,
+      });
+    }
+    addLog(s, `${u.cfg.name} 使用 ${skill.name}`, 'player');
+  }
+}
+
+/**
+ * 切换：占用本次行动。前卫保留300离场，后备沿用自身槽值入场，
+ * 入场技自动触发（不吃迟滞）；满槽入场则立即接力行动（设计文档2.3）。
+ */
+export function doSwitch(s: BattleState, unitId: string): void {
+  const front = unitById(s, unitId);
+  const bench = benchOf(s, front);
+  if (!bench || !bench.alive) throw new Error('后备不可用');
+  if (s.tick < s.slotSwitchReadyAt[front.cfg.slot]) throw new Error('切换冷却中');
+
+  front.front = false;
+  front.gauge = RULES.switchRetainGauge;
+  front.buffs = []; // 切换清除增益与减益（权衡点）
+  bench.front = true;
+  s.slotSwitchReadyAt[front.cfg.slot] = s.tick + RULES.switchCooldown;
+  addLog(s, `${front.cfg.name} ↔ ${bench.cfg.name} 切换！`, 'player');
+
+  // 入场技：同一角色20tick内置冷却
+  if (s.tick >= bench.entryReadyAt) {
+    bench.entryReadyAt = s.tick + RULES.entryCooldown;
+    const e = bench.cfg.entry;
+    if (e.healPct) {
+      for (const t of s.units.filter(x => x.alive)) {
+        t.hp = Math.min(t.maxHp, t.hp + t.maxHp * e.healPct);
+      }
+      addLog(s, `${bench.cfg.name} 入场技「${e.name}」：全队回复`, 'player');
+    } else if (e.power > 0) {
+      const dmg = bench.cfg.atk * e.power * (100 / (100 + bossEffectiveDef(s))) * bossDamageTakenMul(s);
+      const smashing = e.tag === 'smash' && s.boss.comboState === 'launch';
+      s.boss.hp = Math.max(0, s.boss.hp - dmg * (smashing ? COMBO.smashMultiplier : 1));
+      addLog(s, `${bench.cfg.name} 入场技「${e.name}」造成 ${Math.round(dmg)} 伤害`, 'player');
+      addBreakPower(s, e.power);
+      tryComboAdvance(s, e.tag, e.comboPower);
+    }
+  }
+
+  // 接力：入场时满槽立即行动，否则时间继续流动
+  s.activeUnitId = bench.gauge >= RULES.gaugeMax ? bench.cfg.id : null;
+  checkResult(s);
+}

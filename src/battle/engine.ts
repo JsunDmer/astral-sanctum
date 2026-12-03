@@ -1,0 +1,114 @@
+/**
+ * 战斗主循环引擎：时间推进 → 行动权分配 → Boss AI → 胜负。
+ * UI每帧调用stepBattle；玩家回合时引擎暂停（等待模式，设计文档2.1.1）。
+ */
+import { RULES } from '../../config/battle';
+import { COMBO_ORDER, type BattleState, type Unit } from './types';
+import { addLog, benchOf, checkResult, effDef, fronts, unitById } from './state';
+import { advanceToNextActor } from './atb';
+import { clearBreak, comboExpired } from './combo';
+import { availableActions, doSwitch, playerAttack } from './actions';
+
+/**
+ * 推进战斗直到下一个玩家行动点或战斗结束。
+ * Boss获得行动权时立即执行Boss回合，然后继续推进。
+ */
+export function stepBattle(s: BattleState): void {
+  let guard = 0;
+  while (s.result === 'ongoing' && s.activeUnitId === null && guard++ < 1000) {
+    const actor = advanceToNextActor(s);
+    comboExpired(s);
+    if (actor === s.boss.cfg.id) {
+      bossTurn(s);
+    } else {
+      s.activeUnitId = actor;
+    }
+  }
+}
+
+/** Boss回合：执行预告技能，然后轮换预告下一技能（设计文档2.4.3） */
+export function bossTurn(s: BattleState): void {
+  const b = s.boss;
+  const skill = b.cfg.skills[b.nextSkillIdx];
+  if (skill.target === 'self') {
+    clearBreak(s);
+    if (skill.selfDefBuff) b.defBuffUntil = s.tick + 20;
+    addLog(s, `Boss使用「${skill.name}」`, 'boss');
+  } else {
+    const targets = skill.target === 'all'
+      ? fronts(s).filter(u => u.alive)
+      : [weakestFront(s)].filter((u): u is Unit => !!u);
+    for (const t of targets) {
+      const dmg = b.cfg.atk * skill.power * (100 / (100 + effDef(t, s.tick)));
+      t.hp = Math.max(0, t.hp - dmg);
+      addLog(s, `Boss「${skill.name}」命中 ${t.cfg.name}，造成 ${Math.round(dmg)} 伤害`, 'boss');
+      if (t.hp <= 0) killUnit(s, t);
+    }
+  }
+  b.gauge = skill.delay;
+  // 预告轮换：破防期间优先插入回复架势（玩家的风险点）
+  b.nextSkillIdx = pickNextBossSkill(s);
+  checkResult(s);
+}
+
+/** 单体目标取HP比例最低的前卫（demo简化AI，可预测便于玩家决策） */
+function weakestFront(s: BattleState): Unit | undefined {
+  const alive = fronts(s).filter(u => u.alive);
+  return alive.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+}
+
+/** 预告策略：破防中→回复架势；否则劈砍/横扫轮换 */
+function pickNextBossSkill(s: BattleState): number {
+  if (s.boss.comboState === 'break') return 2; // 回复架势
+  return s.boss.nextSkillIdx === 0 ? 1 : 0;
+}
+
+/** 单位阵亡：同槽后备强制顶上；无后备可顶则槽位空缺（设计文档2.4.5） */
+function killUnit(s: BattleState, u: Unit): void {
+  u.alive = false;
+  u.front = false;
+  addLog(s, `${u.cfg.name} 倒下了！`, 'system');
+  const bench = s.units.find(x => x.cfg.slot === u.cfg.slot && x.cfg.id !== u.cfg.id && x.alive);
+  if (bench && !bench.front) {
+    bench.front = true;
+    addLog(s, `${bench.cfg.name} 顶上前来！`, 'system');
+  }
+  if (s.activeUnitId === u.cfg.id) s.activeUnitId = null;
+}
+
+/**
+ * 自动行动（供测试与演示模式）：
+ * 优先打能推进下一段位的技能 → 缺段位时切换出入场技补位 → 否则最高倍率技能。
+ */
+export function autoPlayerAction(s: BattleState, unitId: string): void {
+  const acts = availableActions(s, unitId);
+  const nextTag = COMBO_ORDER[COMBO_ORDER.indexOf(s.boss.comboState) + 1];
+  // 1) 手里有能推进下一段的技能就直接用
+  for (const a of acts) {
+    if (a.type === 'skill') {
+      const u = unitById(s, unitId);
+      const skill = SKILL_LOOKUP[a.skillId];
+      if (skill && skill.tag === nextTag && skill.comboPower > 0) {
+        playerAttack(s, unitId, a.skillId);
+        return;
+      }
+    }
+  }
+  // 2) 后备入场技能补下一段
+  const u = unitById(s, unitId);
+  const bench = benchOf(s, u);
+  if (bench && acts.some(a => a.type === 'switch') && bench.cfg.entry.tag === nextTag) {
+    doSwitch(s, unitId);
+    return;
+  }
+  // 3) 无段位可推：选可用技能里倍率最高的，否则普攻
+  const skills = acts.filter(a => a.type === 'skill') as { type: 'skill'; skillId: string }[];
+  const best = skills
+    .map(a => SKILL_LOOKUP[a.skillId])
+    .filter(k => k && k.power > 0)
+    .sort((a, b) => b.power - a.power)[0];
+  playerAttack(s, unitId, best ? best.id : null);
+}
+
+// 延迟导入避免循环依赖：actions→combo→state，engine在顶层引用SKILLS即可
+import { SKILLS as SKILL_LOOKUP } from '../../config/battle';

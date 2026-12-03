@@ -1,0 +1,128 @@
+/**
+ * 素质四连状态机（设计文档2.2）。
+ * Boss连携状态：none→break→topple→launch→(smash瞬时)→none。
+ * 破防无技能标签：任意攻击按威力累积破防值，满韧性自动触发；
+ * 倒地/挑飞/落地需要对应标签技能，连携强度P与韧性T比较：P≥T立即推进，否则累积。
+ * 倒地/挑飞窗口很短（12/8 tick），能否接上取决于行动顺序（SPD），这是策略核心。
+ */
+import { COMBO, RULES } from '../../config/battle';
+import { COMBO_ORDER, type BattleState, type ComboTag } from './types';
+import { addLog } from './state';
+
+const DURATIONS: Record<ComboTag, number> = {
+  none: 0, break: COMBO.breakDuration, topple: COMBO.toppleDuration,
+  launch: COMBO.launchDuration, smash: 0,
+};
+
+/** 攻击的破防累积值：威力×100（普攻0.8→80，重技能1.8→180） */
+export function breakPowerOf(power: number): number {
+  return Math.round(power * 100);
+}
+
+/**
+ * 攻击类行动命中后调用：按威力累积破防值。
+ * 仅在未破防时累积；免疫期韧性+50%（设计文档2.2.3）。
+ */
+export function addBreakPower(s: BattleState, power: number): void {
+  if (power <= 0) return;
+  const b = s.boss;
+  if (b.comboState !== 'none') return;
+  const immune = s.tick < b.immuneUntil;
+  const tough = b.cfg.toughness.break * (immune ? 1 + COMBO.immunityToughBonus : 1);
+  b.accum.break += breakPowerOf(power);
+  if (b.accum.break < tough) {
+    addLog(s, `破防值累积 ${Math.round(b.accum.break)}/${Math.round(tough)}`, 'combo');
+    return;
+  }
+  b.accum.break = 0;
+  b.comboState = 'break';
+  b.frozen = false;
+  b.comboUntil = s.tick + COMBO.breakDuration;
+  addLog(s, '🔥 触发破防！Boss防御-30%', 'combo');
+}
+
+/**
+ * 带段位标签的技能推进倒地/挑飞/落地。返回是否触发了段位。
+ * 规则（2.2.2）：只有当前段位的下一段能推进；跳段/低段不推进不惩罚；
+ * 免疫期韧性+50%且封顶破防（破防走addBreakPower，不经过这里）。
+ */
+export function tryComboAdvance(s: BattleState, tag: ComboTag, power: number): boolean {
+  if (tag === 'none' || tag === 'break' || power <= 0) return false;
+  const b = s.boss;
+  const cur = COMBO_ORDER.indexOf(b.comboState);
+  const want = COMBO_ORDER.indexOf(tag);
+  if (want !== cur + 1) return false;
+  const immune = s.tick < b.immuneUntil;
+  if (immune) return false;
+
+  const tough = b.cfg.toughness[tag];
+  b.accum[tag] += power;
+  if (b.accum[tag] < tough) {
+    addLog(s, `${labelOf(tag)}累积 ${Math.round(b.accum[tag])}/${Math.round(tough)}`, 'combo');
+    return false;
+  }
+  b.accum[tag] = 0;
+
+  if (tag === 'smash') {
+    // 落地追击：瞬时爆发后清零，进入免疫期与力竭（2.2.3）
+    b.comboState = 'none'; b.comboUntil = 0;
+    b.frozen = false;
+    b.gauge = Math.max(0, b.gauge - COMBO.smashKnockback);
+    b.immuneUntil = s.tick + COMBO.immunityDuration;
+    b.exhaustUntil = s.tick + COMBO.exhaustDuration;
+    s.comboPoints = Math.min(RULES.comboPointsMax, s.comboPoints + 1);
+    addLog(s, '💥 素质四连完成！落地追击！Boss力竭，获得1连携点', 'combo');
+    return true;
+  }
+
+  b.comboState = tag;
+  b.comboUntil = s.tick + DURATIONS[tag];
+  b.frozen = tag === 'topple' || tag === 'launch';
+  addLog(s, `🔥 触发${labelOf(tag)}！${b.frozen ? 'Boss行动槽冻结' : ''}`, 'combo');
+  return true;
+}
+
+function labelOf(tag: ComboTag): string {
+  return { none: '', break: '破防', topple: '倒地', launch: '挑飞', smash: '落地' }[tag];
+}
+
+/** 每tick调用：当前段位到期则回退到无（2.2.2时间限制） */
+export function comboExpired(s: BattleState): void {
+  const b = s.boss;
+  if (b.comboState !== 'none' && s.tick >= b.comboUntil) {
+    addLog(s, `${labelOf(b.comboState)}状态消退`, 'combo');
+    b.comboState = 'none'; b.frozen = false;
+  }
+}
+
+/** Boss有效防御：破防减防 + 力竭减防 + 回复架势增防 */
+export function bossEffectiveDef(s: BattleState): number {
+  const b = s.boss;
+  let mul = 1;
+  if (b.comboState !== 'none') {
+    // 破防减防在后续段位持续生效（连携期间防御都被压制）
+    mul -= COMBO.breakDefDown;
+  }
+  if (s.tick < b.exhaustUntil) mul -= COMBO.exhaustDefDown;
+  if (s.tick < b.defBuffUntil) mul += 0.2;
+  return b.cfg.def * Math.max(0, mul);
+}
+
+/** Boss受伤倍率：倒地+20%，挑飞再+50%（乘算） */
+export function bossDamageTakenMul(s: BattleState): number {
+  const st = s.boss.comboState;
+  let mul = 1;
+  if (st === 'topple' || st === 'launch') mul *= 1 + COMBO.toppleDmgUp;
+  if (st === 'launch') mul *= 1 + COMBO.launchDmgUp;
+  return mul;
+}
+
+/** 清除破防（Boss回复架势）：连携回退，冻结解除 */
+export function clearBreak(s: BattleState): void {
+  const b = s.boss;
+  if (b.comboState === 'break') {
+    b.comboState = 'none'; b.frozen = false;
+    b.accum.break = 0;
+    addLog(s, 'Boss回复架势，破防被清除！', 'boss');
+  }
+}

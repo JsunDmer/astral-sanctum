@@ -1,0 +1,112 @@
+/**
+ * 战斗系统的领域类型。
+ * 纯数据+纯函数模块，不依赖DOM，便于vitest单测（渲染层在src/ui）。
+ */
+
+/** 段位标签。破防无标签：任意攻击按威力累积破防值（见combo.ts） */
+export type ComboTag = 'none' | 'break' | 'topple' | 'launch' | 'smash';
+export const COMBO_ORDER: ComboTag[] = ['none', 'break', 'topple', 'launch', 'smash'];
+export const COMBO_NAMES: Record<ComboTag, string> = {
+  none: '无', break: '破防', topple: '倒地', launch: '挑飞', smash: '落地',
+};
+
+/** 段位技能配置：comboPower为连携强度P，与Boss韧性T比较决定是否推进 */
+export interface SkillConfig {
+  id: string;
+  name: string;
+  kind: 'phys' | 'magic' | 'buff' | 'heal';
+  power: number;              // 伤害倍率（buff/heal为0）
+  tag: ComboTag;
+  comboPower: number;
+  cdTicks: number;            // 冷却以tick计，与ATB统一时间单位
+  delay: number;              // 迟滞：行动后槽值（负值=下次行动更晚）
+  desc: string;
+  bonusVsState?: ComboTag;    // 对处于该状态的目标伤害加成
+  bonusPct?: number;
+  healPct?: number;           // 回复最大HP的比例
+  healAll?: boolean;
+  selfBuff?: StatBuff;
+  teamBuff?: StatBuff;
+}
+
+export interface StatBuff {
+  atkPct?: number; defPct?: number; resPct?: number; duration: number;
+}
+
+/** 入场技：切换入场自动触发，不吃迟滞（设计文档2.3.3） */
+export interface EntrySkill {
+  id: string; name: string; tag: ComboTag; power: number; comboPower: number; healPct?: number;
+}
+
+export interface CharacterConfig {
+  id: string; name: string; cls: string; color: string;
+  spd: number; hp: number; atk: number; mag: number; def: number; res: number;
+  slot: 0 | 1 | 2;            // 绑定槽位：前卫与后备成对
+  front: boolean;             // 初始是否前卫
+  basic: { power: number };
+  skills: [string, string, string];
+  entry: EntrySkill;
+}
+
+export interface BossSkillConfig {
+  id: string; name: string; power: number;
+  target: 'single' | 'all' | 'self';
+  delay: number; desc: string;
+  clearsBreak?: boolean;      // 回复架势：清除破防（设计文档2.2.2风险点）
+  selfDefBuff?: number;
+}
+
+export interface BossConfig {
+  id: string; name: string; color: string;
+  spd: number; hp: number; atk: number; def: number; res: number;
+  toughness: Record<Exclude<ComboTag, 'none'>, number>;
+  skills: BossSkillConfig[];
+}
+
+/** 运行中的单位状态 */
+export interface Unit {
+  cfg: CharacterConfig;
+  hp: number; maxHp: number;
+  gauge: number;              // 行动槽 0-1000（迟滞可为负）
+  front: boolean;
+  alive: boolean;
+  cooldowns: Record<string, number>;  // skillId -> 剩余tick
+  entryReadyAt: number;       // 入场技下次可用的tick
+  buffs: ActiveBuff[];
+}
+
+export interface ActiveBuff { atkPct: number; defPct: number; resPct: number; until: number; source: string }
+
+export interface BossState {
+  cfg: BossConfig;
+  hp: number; maxHp: number;
+  gauge: number;
+  spdMul: number;             // 狂暴速度倍率
+  comboState: ComboTag;       // 当前连携段位
+  comboUntil: number;         // 当前段位到期tick
+  accum: Record<Exclude<ComboTag, 'none'>, number>; // 各段位韧性累积
+  immuneUntil: number;        // 连携免疫到期tick
+  exhaustUntil: number;       // 力竭到期tick
+  defBuffUntil: number;       // 回复架势的防御强化到期
+  nextSkillIdx: number;       // 预告的下一技能
+  frozen: boolean;            // 倒地/挑飞期间行动槽冻结
+}
+
+export interface LogEntry { tick: number; text: string; kind: 'player' | 'boss' | 'combo' | 'system' }
+
+/** 玩家在当前行动回合可执行的指令 */
+export type Action =
+  | { type: 'basic' }
+  | { type: 'skill'; skillId: string }
+  | { type: 'switch' };
+
+export interface BattleState {
+  tick: number;
+  units: Unit[];              // 6人：按slot排列，front标记区分前后卫
+  boss: BossState;
+  activeUnitId: string | null; // 等待玩家指令的前卫；null=时间流动中
+  slotSwitchReadyAt: [number, number, number];
+  comboPoints: number;
+  log: LogEntry[];
+  result: 'ongoing' | 'win' | 'lose';
+}
