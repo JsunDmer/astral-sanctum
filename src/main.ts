@@ -3,7 +3,8 @@
  * 操作：1/2/3技能，A普攻，S切换，R重开；鼠标可点按钮。
  * 事件流：每次状态变更用diffEvents对比快照，驱动动画与特效。
  */
-import { PARTY, BOSS } from '../config/battle';
+import { PARTY } from '../config/battle';
+import { ENEMIES } from '../config/enemies';
 import { createBattle } from './battle/state';
 import type { BattleState } from './battle/types';
 import { stepBattle } from './battle/engine';
@@ -19,7 +20,7 @@ canvas.width = VIEW_W;
 canvas.height = VIEW_H;
 const ctx = canvas.getContext('2d')!;
 
-let state = createBattle(PARTY, BOSS);
+let state = createBattle(PARTY, ENEMIES.ironGuard);
 let prev: BattleState | null = null;
 let buttons: Button[] = [];
 const fx = new FxLayer();
@@ -63,7 +64,7 @@ function useSkillByKey(idx: number): void {
 }
 
 function restart(): void {
-  state = createBattle(PARTY, BOSS);
+  state = createBattle(PARTY, ENEMIES.ironGuard);
   prev = null;
   fx.reset();
   stepBattle(state);

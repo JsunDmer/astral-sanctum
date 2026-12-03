@@ -2,10 +2,10 @@
  * 玩家指令执行：普攻/技能/切换（设计文档2.3、2.4.2）。
  * 所有伤害与状态变更都走这里，保证UI与单测同一套逻辑。
  */
-import { RULES, SKILLS, COMBO } from '../../config/battle';
+import { RULES, SKILLS } from '../../config/battle';
 import type { Action, BattleState, ComboTag, SkillConfig, Unit } from './types';
 import { addLog, benchOf, checkResult, effAtk, unitById } from './state';
-import { addBreakPower, bossDamageTakenMul, bossEffectiveDef, tryComboAdvance } from './combo';
+import { addBreakPower, bossDamageTakenMul, bossEffectiveDef, smashMulOf, tryComboAdvance } from './combo';
 
 /** 当前行动者可选的指令（冷却/切换CD过滤后），供UI渲染按钮 */
 export function availableActions(s: BattleState, unitId: string): Action[] {
@@ -45,11 +45,12 @@ export function playerAttack(s: BattleState, unitId: string, skillId: string | n
     if (skill?.bonusVsState && s.boss.comboState === skill.bonusVsState) {
       dmg *= 1 + (skill.bonusPct ?? 0);
     }
-    // 落地追击段命中时×3倍（设计文档2.2.1）
+    // 落地追击段命中时按敌种倍率放大（默认×3，巨躯2.0/飞行2.2）
     const smashing = tag === 'smash' && s.boss.comboState === 'launch';
-    if (smashing) dmg *= COMBO.smashMultiplier;
+    const smashMul = smashMulOf(s.boss.cfg);
+    if (smashing) dmg *= smashMul;
     s.boss.hp = Math.max(0, s.boss.hp - dmg);
-    addLog(s, `${u.cfg.name} 使用 ${skill ? skill.name : '普攻'}，造成 ${Math.round(dmg)} 伤害${smashing ? '（×3落地追击！）' : ''}`, 'player');
+    addLog(s, `${u.cfg.name} 使用 ${skill ? skill.name : '普攻'}，造成 ${Math.round(dmg)} 伤害${smashing ? `（×${smashMul}落地追击！）` : ''}`, 'player');
     addBreakPower(s, power);
     tryComboAdvance(s, tag, comboPower);
   }
@@ -112,7 +113,7 @@ export function doSwitch(s: BattleState, unitId: string): void {
     } else if (e.power > 0) {
       const dmg = bench.cfg.atk * e.power * (100 / (100 + bossEffectiveDef(s))) * bossDamageTakenMul(s);
       const smashing = e.tag === 'smash' && s.boss.comboState === 'launch';
-      s.boss.hp = Math.max(0, s.boss.hp - dmg * (smashing ? COMBO.smashMultiplier : 1));
+      s.boss.hp = Math.max(0, s.boss.hp - dmg * (smashing ? smashMulOf(s.boss.cfg) : 1));
       addLog(s, `${bench.cfg.name} 入场技「${e.name}」造成 ${Math.round(dmg)} 伤害`, 'player');
       addBreakPower(s, e.power);
       tryComboAdvance(s, e.tag, e.comboPower);

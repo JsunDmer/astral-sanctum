@@ -3,8 +3,10 @@ import { createBattle, unitById } from '../src/battle/state';
 import { playerAttack, doSwitch } from '../src/battle/actions';
 import { bossTurn } from '../src/battle/engine';
 import { diffEvents } from '../src/ui/events';
-import { PARTY, BOSS, RULES } from '../config/battle';
+import { PARTY, RULES } from '../config/battle';
+import { ENEMIES } from '../config/enemies';
 
+const BOSS = ENEMIES.ironGuard;
 function battle() {
   const s = createBattle(PARTY, BOSS);
   s.activeUnitId = 'swordsman';

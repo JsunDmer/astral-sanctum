@@ -6,8 +6,31 @@
  * 倒地/挑飞窗口很短（12/8 tick），能否接上取决于行动顺序（SPD），这是策略核心。
  */
 import { COMBO, RULES } from '../../config/battle';
-import { COMBO_ORDER, type BattleState, type ComboTag } from './types';
+import { COMBO_ORDER, type BattleState, type BossConfig, type BossState, type ComboTag } from './types';
 import { addLog } from './state';
+
+/** 该段位是否被敌种永久免疫（设计文档2.2.4） */
+export function isStageImmune(cfg: BossConfig, tag: ComboTag): boolean {
+  return (cfg.comboImmune ?? []).includes(tag);
+}
+
+/**
+ * 当前局面下应推进的下一个段位：跳过被免疫的段位。
+ * 无连携状态时返回首个非免疫段（通常为破防）；破防免疫（灵体）返回undefined——无法开启连携。
+ */
+export function nextAdvanceableStage(b: BossState): ComboTag | undefined {
+  const cur = COMBO_ORDER.indexOf(b.comboState);
+  if (cur === 0) return isStageImmune(b.cfg, 'break') ? undefined : 'break';
+  for (const t of COMBO_ORDER.slice(cur + 1)) {
+    if (!isStageImmune(b.cfg, t)) return t;
+  }
+  return undefined;
+}
+
+/** 落地追击倍率：敌种可覆盖（巨躯2.0、飞行2.2），默认3.0 */
+export function smashMulOf(cfg: BossConfig): number {
+  return cfg.smashMul ?? COMBO.smashMultiplier;
+}
 
 const DURATIONS: Record<ComboTag, number> = {
   none: 0, break: COMBO.breakDuration, topple: COMBO.toppleDuration,
@@ -27,6 +50,8 @@ export function addBreakPower(s: BattleState, power: number): void {
   if (power <= 0) return;
   const b = s.boss;
   if (b.comboState !== 'none') return;
+  if (isStageImmune(b.cfg, 'break')) return; // 灵体型：破防免疫，防御恒定
+
   const immune = s.tick < b.immuneUntil;
   const tough = b.cfg.toughness.break * (immune ? 1 + COMBO.immunityToughBonus : 1);
   b.accum.break += breakPowerOf(power);
@@ -49,9 +74,15 @@ export function addBreakPower(s: BattleState, power: number): void {
 export function tryComboAdvance(s: BattleState, tag: ComboTag, power: number): boolean {
   if (tag === 'none' || tag === 'break' || power <= 0) return false;
   const b = s.boss;
+  if (b.comboState === 'none') return false; // 连携必须由破防开启（灵体因此无法被连携）
+  if (isStageImmune(b.cfg, tag)) return false;
   const cur = COMBO_ORDER.indexOf(b.comboState);
   const want = COMBO_ORDER.indexOf(tag);
-  if (want !== cur + 1) return false;
+  if (want <= cur) return false;
+  // 允许跳段，但中间段位必须全部免疫（巨躯跳过倒地、飞行跳过挑飞）
+  for (let i = cur + 1; i < want; i++) {
+    if (!isStageImmune(b.cfg, COMBO_ORDER[i])) return false;
+  }
   const immune = s.tick < b.immuneUntil;
   if (immune) return false;
 

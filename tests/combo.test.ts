@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { createBattle } from '../src/battle/state';
 import { addBreakPower, tryComboAdvance, bossEffectiveDef, bossDamageTakenMul, comboExpired, breakPowerOf } from '../src/battle/combo';
-import { PARTY, BOSS, COMBO, SKILLS } from '../config/battle';
+import { PARTY, COMBO, SKILLS } from '../config/battle';
+import { ENEMIES } from '../config/enemies';
+
+const BOSS = ENEMIES.ironGuard;
 
 function battle() { return createBattle(PARTY, BOSS); }
 

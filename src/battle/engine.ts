@@ -3,10 +3,10 @@
  * UI每帧调用stepBattle；玩家回合时引擎暂停（等待模式，设计文档2.1.1）。
  */
 import { RULES } from '../../config/battle';
-import { COMBO_ORDER, type BattleState, type Unit } from './types';
+import type { BattleState, Unit } from './types';
 import { addLog, benchOf, checkResult, effDef, fronts, unitById } from './state';
 import { advanceToNextActor } from './atb';
-import { clearBreak, comboExpired } from './combo';
+import { clearBreak, comboExpired, nextAdvanceableStage } from './combo';
 import { availableActions, doSwitch, playerAttack } from './actions';
 
 /**
@@ -29,7 +29,7 @@ export function stepBattle(s: BattleState): void {
 /** Boss回合：执行预告技能，然后轮换预告下一技能（设计文档2.4.3） */
 export function bossTurn(s: BattleState): void {
   const b = s.boss;
-  const skill = b.cfg.skills[b.nextSkillIdx];
+  const skill = b.cfg.skills[b.nextSkillIdx] ?? b.cfg.skills[0];
   if (skill.target === 'self') {
     clearBreak(s);
     if (skill.selfDefBuff) b.defBuffUntil = s.tick + 20;
@@ -57,10 +57,15 @@ function weakestFront(s: BattleState): Unit | undefined {
   return alive.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
 }
 
-/** 预告策略：破防中→回复架势；否则劈砍/横扫轮换 */
+/** 预告策略：破防中→回复架势（若有）；否则在攻击技能间轮换（兼容2~3技能的敌种表） */
 function pickNextBossSkill(s: BattleState): number {
-  if (s.boss.comboState === 'break') return 2; // 回复架势
-  return s.boss.nextSkillIdx === 0 ? 1 : 0;
+  const skills = s.boss.cfg.skills;
+  const recoverIdx = skills.findIndex(k => k.target === 'self');
+  if (s.boss.comboState === 'break' && recoverIdx >= 0) return recoverIdx;
+  const attacks = skills.map((k, i) => (k.target !== 'self' ? i : -1)).filter(i => i >= 0);
+  if (attacks.length === 0) return 0;
+  const at = attacks.indexOf(s.boss.nextSkillIdx);
+  return attacks[(at + 1) % attacks.length];
 }
 
 /** 单位阵亡：同槽后备强制顶上；无后备可顶则槽位空缺（设计文档2.4.5） */
@@ -82,7 +87,7 @@ function killUnit(s: BattleState, u: Unit): void {
  */
 export function autoPlayerAction(s: BattleState, unitId: string): void {
   const acts = availableActions(s, unitId);
-  const nextTag = COMBO_ORDER[COMBO_ORDER.indexOf(s.boss.comboState) + 1];
+  const nextTag = nextAdvanceableStage(s.boss);
   // 1) 手里有能推进下一段的技能就直接用
   for (const a of acts) {
     if (a.type === 'skill') {
@@ -97,7 +102,7 @@ export function autoPlayerAction(s: BattleState, unitId: string): void {
   // 2) 后备入场技能补下一段
   const u = unitById(s, unitId);
   const bench = benchOf(s, u);
-  if (bench && acts.some(a => a.type === 'switch') && bench.cfg.entry.tag === nextTag) {
+  if (nextTag && bench && acts.some(a => a.type === 'switch') && bench.cfg.entry.tag === nextTag) {
     doSwitch(s, unitId);
     return;
   }

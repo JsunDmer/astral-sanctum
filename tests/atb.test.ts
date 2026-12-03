@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { createBattle } from '../src/battle/state';
 import { advanceToNextActor, applyTicks, ticksToReady } from '../src/battle/atb';
-import { RULES, PARTY, BOSS } from '../config/battle';
+import { RULES, PARTY } from '../config/battle';
+import { ENEMIES } from '../config/enemies';
+
+const BOSS = ENEMIES.ironGuard;
 
 describe('ATB时间轴', () => {
   it('速度最快且初始槽最高的剑士最先行动', () => {
@@ -25,7 +28,7 @@ describe('ATB时间轴', () => {
     const g0 = s.boss.gauge;
     applyTicks(s, 10);
     expect(s.boss.gauge).toBe(g0);
-    expect(ticksToReady(s, 'boss')).toBe(Infinity);
+    expect(ticksToReady(s, BOSS.id)).toBe(Infinity);
   });
 
   it('迟滞为负的技能使下次行动更晚', () => {
