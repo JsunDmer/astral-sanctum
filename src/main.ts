@@ -1,78 +1,124 @@
 /**
- * 入口：爬塔Run流程接线（战斗→三选一遗物→下一层→登顶/失败）。
- * 操作：1/2/3技能，A普攻，S切换；奖励界面 1/2/3 或点击；R 重开整轮。
- * 事件流：每次状态变更用diffEvents对比快照，驱动动画与特效。
+ * 入口：游戏外壳路由。
+ * 流程：标题 → 大厅 →（队伍编成/图鉴/英雄招募）→ 爬塔地图 → 战斗 → 奖励 → …… → 结算回大厅。
+ * 战斗内操作：1/2/3 技能，A 普攻，S 切换；全局 Esc 返回上级。
  */
 import type { BattleState } from './battle/types';
 import {
-  newRun, battleOf, settleBattle, currentRewards, advanceFloor, type RunState,
+  newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode,
+  type RunState, type NodeKind,
 } from './run/run';
 import { TOWER_TOTAL } from '../config/tower';
 import type { RelicDef } from '../config/relics';
 import { stepBattle } from './battle/engine';
 import { availableActions, doSwitch, playerAttack } from './battle/actions';
-import { render, posOf, VIEW_W, VIEW_H, type Button } from './ui/render';
+import { render, posOf, VIEW_W, VIEW_H, type Button, type RunHud } from './ui/render';
 import { drawRewardOverlay, drawEndOverlay, type MenuHit } from './ui/menus';
 import { loadAssets, type Assets } from './ui/sprites';
 import { buildScene, type SceneLayers } from './ui/scene';
 import { diffEvents } from './ui/events';
 import { FxLayer } from './ui/fx';
+import {
+  defaultSave, loadSave, writeSave, partyFromOrder, starBonusMods, finishRun, defaultOrder,
+  type MetaSave, type RunSummary,
+} from './meta/save';
+import { pullHeroes } from './meta/gacha';
+import { drawShellBackdrop, drawToast, showToast, type Hit } from './ui/widgets';
+import { drawTitle } from './screens/title';
+import { drawHub } from './screens/hub';
+import { drawParty } from './screens/party';
+import { drawCollection, type CollectionTab } from './screens/collection';
+import { drawGacha, emptyGachaView, type GachaView } from './screens/gacha';
+import { drawMap } from './screens/map';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 canvas.width = VIEW_W;
 canvas.height = VIEW_H;
 const ctx = canvas.getContext('2d')!;
 
-type Screen = 'battle' | 'reward' | 'end';
+type Screen = 'title' | 'hub' | 'party' | 'collection' | 'gacha' | 'map' | 'battle' | 'reward' | 'end';
 
-let run: RunState = newRun();
-let state: BattleState = battleOf(run);
-let screen: Screen = 'battle';
+let save: MetaSave = defaultSave();
+let screen: Screen = 'title';
+let helpOpen = false;
+let run: RunState | null = null;
+let state: BattleState | null = null;
 let rewards: RelicDef[] = [];
 let rewardHits: MenuHit[] = [];
+let endSummary: RunSummary | null = null;
 let endedAt: number | null = null; // 战斗结束后的缓冲时间戳（留时间看斩杀特效）
 let prev: BattleState | null = null;
 let buttons: Button[] = [];
+let shellHits: Hit[] = [];
+let selectedHero: string | null = null;
+let colTab: CollectionTab = 'heroes';
+let gachaView: GachaView = emptyGachaView();
+
 const fx = new FxLayer();
 let assets: Assets | null = null;
 let scene: SceneLayers | null = null;
 
 const nowSec = () => performance.now() / 1000;
+const persist = () => writeSave(save);
+const hudOf = (): RunHud | undefined =>
+  run ? { floor: run.floor, total: TOWER_TOTAL, relicCount: run.relics.length } : undefined;
 
-/** 状态快照（事件diff用，只需数值字段，JSON克隆足够） */
 function snapshot(s: BattleState): BattleState {
   return JSON.parse(JSON.stringify(s));
 }
 
-/** 把最近一次状态变更转成视觉事件 */
 function emitFx(): void {
+  if (!state) return;
   const events = diffEvents(prev, state);
-  fx.push(events, nowSec(), id => posOf(state, id));
+  fx.push(events, nowSec(), id => posOf(state!, id));
   prev = snapshot(state);
 }
 
-/** 开新的一轮（含从结局界面重开） */
-function startNewRun(): void {
-  run = newRun();
-  startFloor();
+/** 开始一轮爬塔（携带编队与星级加成） */
+function startRun(): void {
+  save.runs += 1;
+  persist();
+  run = newRun({ party: partyFromOrder(save.partyOrder), extraMods: starBonusMods(save) });
+  state = null;
+  endSummary = null;
+  fx.reset();
+  screen = 'map';
 }
 
-/** 进入当前层战斗 */
-function startFloor(): void {
+function enterBattle(): void {
+  if (!run) return;
   state = battleOf(run);
-  screen = 'battle';
-  rewards = [];
-  rewardHits = [];
-  endedAt = null;
+  const eid = state.boss.cfg.id;
+  if (!save.enemiesSeen.includes(eid)) {
+    save.enemiesSeen.push(eid);
+    persist();
+  }
   prev = null;
+  endedAt = null;
   fx.reset();
   stepBattle(state);
   emitFx();
+  screen = 'battle';
 }
 
-/** 执行玩家指令后推进到下一个行动点（等待模式） */
+function abandonRun(msg?: string): void {
+  run = null;
+  state = null;
+  endSummary = null;
+  screen = 'hub';
+  if (msg) showToast(msg, nowSec());
+}
+
+function goHub(): void {
+  run = null;
+  state = null;
+  endSummary = null;
+  rewards = [];
+  screen = 'hub';
+}
+
 function act(fn: () => void): void {
-  if (screen !== 'battle' || state.result !== 'ongoing' || !state.activeUnitId) return;
+  if (screen !== 'battle' || !state || state.result !== 'ongoing' || !state.activeUnitId) return;
   try {
     fn();
   } catch (e) {
@@ -85,55 +131,119 @@ function act(fn: () => void): void {
 }
 
 function useSkillByKey(idx: number): void {
-  if (!state.activeUnitId) return;
-  const u = state.units.find(x => x.cfg.id === state.activeUnitId)!;
+  if (!state?.activeUnitId) return;
+  const u = state.units.find(x => x.cfg.id === state!.activeUnitId)!;
   const skillId = u.cfg.skills[idx];
   const ok = availableActions(state, u.cfg.id).some(a => a.type === 'skill' && a.skillId === skillId);
-  if (ok) act(() => playerAttack(state, u.cfg.id, skillId));
+  if (ok) act(() => playerAttack(state!, u.cfg.id, skillId));
 }
 
-/** 三选一确认：记录遗物并进入下一层 */
+/** 三选一/四选一确认：记录遗物并回到地图 */
 function chooseReward(i: number): void {
-  if (screen !== 'reward') return;
+  if (screen !== 'reward' || !run) return;
   const r = rewards[i];
   if (!r) return;
+  if (!save.relicsSeen.includes(r.id)) save.relicsSeen.push(r.id);
   advanceFloor(run, r.id);
-  startFloor();
+  persist();
+  rewards = [];
+  rewardHits = [];
+  screen = 'map';
+}
+
+/** 地图选路 */
+function pickNode(kind: NodeKind): void {
+  if (!run || screen !== 'map') return;
+  const out = chooseNode(run, kind);
+  if (!out) return;
+  if (out.relicId && !save.relicsSeen.includes(out.relicId)) save.relicsSeen.push(out.relicId);
+  persist();
+  if (out.battle) enterBattle();
+  else if (out.message) showToast(out.message, nowSec());
+}
+
+function doPull(times: number): void {
+  const results = pullHeroes(save, times);
+  if (!results) {
+    showToast('星尘不足，先去爬塔赚取星尘吧', nowSec());
+    return;
+  }
+  persist();
+  gachaView = { results, start: nowSec(), skipped: false };
 }
 
 /** 每帧：战斗分出胜负→停留1.1秒→结算并切换界面 */
 function updateScreens(now: number): void {
-  if (screen !== 'battle' || state.result === 'ongoing') return;
+  if (screen !== 'battle' || !state || state.result === 'ongoing') return;
   if (endedAt === null) { endedAt = now + 1.1; return; }
   if (now < endedAt) return;
   endedAt = null;
+  if (!run) return;
   settleBattle(run, state);
   if (run.phase === 'reward') {
     rewards = currentRewards(run);
     screen = 'reward';
   } else {
+    endSummary = finishRun(save, run);
+    persist();
     screen = 'end';
   }
 }
 
 window.addEventListener('keydown', ev => {
   const k = ev.key.toLowerCase();
-  if (k === 'r') { startNewRun(); return; }
+  if (screen === 'title') {
+    if (helpOpen) { helpOpen = false; return; }
+    if (k === 'enter' || k === ' ') screen = 'hub';
+    return;
+  }
+  if (k === 'escape') {
+    if (screen === 'hub') screen = 'title';
+    else if (screen === 'party' || screen === 'collection') screen = 'hub';
+    else if (screen === 'gacha') {
+      if (gachaView.results) gachaView = emptyGachaView();
+      else screen = 'hub';
+    } else if (screen === 'map') abandonRun('已放弃本轮挑战');
+    else if (screen === 'battle') abandonRun('已放弃本轮挑战');
+    return;
+  }
+  if (screen === 'gacha') {
+    if (gachaView.results) {
+      if (k === 'enter' || k === ' ') {
+        if (gachaView.skipped) gachaView = emptyGachaView();
+        else gachaView.skipped = true;
+      }
+      return;
+    }
+    if (k === '1') doPull(1);
+    else if (k === '2') doPull(10);
+    return;
+  }
+  if (screen === 'map' && run) {
+    const idx = Number(k) - 1;
+    if (idx >= 0 && idx < run.nodes.length) pickNode(run.nodes[idx]);
+    return;
+  }
   if (screen === 'reward') {
-    if (k === '1' || k === '2' || k === '3') chooseReward(Number(k) - 1);
+    const idx = Number(k) - 1;
+    if (idx >= 0 && idx < rewards.length) chooseReward(idx);
     return;
   }
   if (screen === 'end') {
-    if (k === 'enter' || k === ' ') startNewRun();
+    if (k === 'enter' || k === ' ') goHub();
     return;
   }
-  if (!state.activeUnitId) return;
+  if (screen === 'party' && selectedHero) {
+    // 数字键不好定位，交给鼠标；保留 Esc 返回
+    return;
+  }
+  if (screen !== 'battle' || !state?.activeUnitId) return;
   const id = state.activeUnitId;
   if (k === '1' || k === '2' || k === '3') useSkillByKey(Number(k) - 1);
-  else if (k === 'a') act(() => playerAttack(state, id, null));
+  else if (k === 'a') act(() => playerAttack(state!, id, null));
   else if (k === 's') {
     const ok = availableActions(state, id).some(a => a.type === 'switch');
-    if (ok) act(() => doSwitch(state, id));
+    if (ok) act(() => doSwitch(state!, id));
   }
 });
 
@@ -141,44 +251,121 @@ canvas.addEventListener('click', ev => {
   const rect = canvas.getBoundingClientRect();
   const mx = (ev.clientX - rect.left) * (canvas.width / rect.width);
   const my = (ev.clientY - rect.top) * (canvas.height / rect.height);
-  if (screen === 'end') { startNewRun(); return; }
+  const inHit = (h: Hit | MenuHit) => mx >= h.x && mx <= h.x + h.w && my >= h.y && my <= h.y + h.h;
+
+  if (screen === 'end') { goHub(); return; }
   if (screen === 'reward') {
     for (let i = 0; i < rewardHits.length; i++) {
-      const h = rewardHits[i];
-      if (mx >= h.x && mx <= h.x + h.w && my >= h.y && my <= h.y + h.h) { chooseReward(i); return; }
+      if (inHit(rewardHits[i])) { chooseReward(i); return; }
     }
     return;
   }
-  for (const b of buttons) {
-    if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
-      const id = state.activeUnitId!;
-      if (b.action === 'basic') act(() => playerAttack(state, id, null));
-      else if (b.action === 'skill') act(() => playerAttack(state, id, b.skillId!));
-      else act(() => doSwitch(state, id));
-      return;
+  if (screen === 'battle') {
+    for (const b of buttons) {
+      if (inHit(b)) {
+        const id = state!.activeUnitId!;
+        if (b.action === 'basic') act(() => playerAttack(state!, id, null));
+        else if (b.action === 'skill') act(() => playerAttack(state!, id, b.skillId!));
+        else act(() => doSwitch(state!, id));
+        return;
+      }
     }
+    return;
+  }
+
+  for (const h of shellHits) {
+    if (!inHit(h)) continue;
+    handleShellHit(h.id);
+    return;
   }
 });
+
+function handleShellHit(id: string): void {
+  if (id === 'enter') { screen = 'hub'; return; }
+  if (id === 'help') { helpOpen = true; return; }
+  if (id === 'closeHelp') { helpOpen = false; return; }
+  if (id === 'back') {
+    if (screen === 'hub') screen = 'title';
+    else if (screen === 'gacha' && gachaView.results) gachaView = emptyGachaView();
+    else if (screen !== 'map') screen = 'hub';
+    return;
+  }
+  if (id === 'nav:tower') { startRun(); return; }
+  if (id === 'nav:party') { selectedHero = null; screen = 'party'; return; }
+  if (id === 'nav:collection') { screen = 'collection'; return; }
+  if (id === 'nav:gacha') { gachaView = emptyGachaView(); screen = 'gacha'; return; }
+
+  if (id.startsWith('hero:')) {
+    const hero = id.slice(5);
+    if (selectedHero === null) selectedHero = hero;
+    else if (selectedHero === hero) selectedHero = null;
+    else {
+      const order = save.partyOrder;
+      const a = order.indexOf(selectedHero);
+      const b = order.indexOf(hero);
+      if (a >= 0 && b >= 0) {
+        [order[a], order[b]] = [order[b], order[a]];
+        persist();
+      }
+      selectedHero = null;
+    }
+    return;
+  }
+  if (id === 'party:reset') {
+    save.partyOrder = defaultOrder();
+    selectedHero = null;
+    persist();
+    return;
+  }
+  if (id.startsWith('tab:')) { colTab = id.slice(4) as CollectionTab; return; }
+
+  if (id === 'pull:1') { doPull(1); return; }
+  if (id === 'pull:10') { doPull(10); return; }
+  if (id === 'skip') { gachaView.skipped = true; return; }
+  if (id === 'close') { gachaView = emptyGachaView(); return; }
+
+  if (id === 'abandon') { abandonRun('已放弃本轮挑战'); return; }
+  if (id.startsWith('node:')) { pickNode(id.slice(5) as NodeKind); return; }
+}
 
 function loop(): void {
   const now = nowSec();
   updateScreens(now);
-  if (assets && scene) {
-    buttons = render(ctx, state, assets, scene, fx, now, {
-      floor: run.floor, total: TOWER_TOTAL, relicCount: run.relics.length,
-    });
-    if (screen === 'reward') {
+  if (!assets || !scene) {
+    requestAnimationFrame(loop);
+    return;
+  }
+  switch (screen) {
+    case 'battle':
+      buttons = render(ctx, state!, assets, scene, fx, now, hudOf());
+      shellHits = [];
+      break;
+    case 'reward':
       buttons = [];
-      rewardHits = drawRewardOverlay(ctx, run, rewards, now);
-    } else if (screen === 'end') {
+      if (state) render(ctx, state, assets, scene, fx, now, hudOf());
+      if (run) rewardHits = drawRewardOverlay(ctx, run, rewards, now);
+      break;
+    case 'end':
       buttons = [];
-      drawEndOverlay(ctx, run, now);
+      if (state) render(ctx, state, assets, scene, fx, now, hudOf());
+      if (run && endSummary) drawEndOverlay(ctx, run, endSummary, now);
+      break;
+    default: {
+      drawShellBackdrop(ctx, scene, now);
+      if (screen === 'title') shellHits = drawTitle(ctx, save, now, helpOpen);
+      else if (screen === 'hub') shellHits = drawHub(ctx, save, now);
+      else if (screen === 'party') shellHits = drawParty(ctx, save, assets, now, selectedHero);
+      else if (screen === 'collection') shellHits = drawCollection(ctx, save, colTab, now, assets);
+      else if (screen === 'gacha') shellHits = drawGacha(ctx, save, gachaView, now, assets);
+      else if (screen === 'map' && run) shellHits = drawMap(ctx, run, save, now);
     }
   }
+  drawToast(ctx, now);
   requestAnimationFrame(loop);
 }
 
 async function boot(): Promise<void> {
+  save = loadSave();
   try {
     assets = await loadAssets();
     scene = buildScene(assets.dungeon);
@@ -188,7 +375,6 @@ async function boot(): Promise<void> {
     ctx.fillText(String(e), 40, 60);
     return;
   }
-  startFloor();
   loop();
 }
 
@@ -196,8 +382,13 @@ async function boot(): Promise<void> {
 if (import.meta.env.DEV) {
   (window as unknown as Record<string, unknown>).__dbg = {
     get screen() { return screen; },
-    get floor() { return run.floor; },
-    get phase() { return run.phase; },
+    get floor() { return run?.floor ?? 0; },
+    get phase() { return run?.phase ?? '-'; },
+    get dust() { return save.dust; },
+    get bestFloor() { return save.bestFloor; },
+    get order() { return save.partyOrder.join(','); },
+    get gacha() { return gachaView.results ? gachaView.results.length : 0; },
+    forceLose() { if (state && screen === 'battle') state.result = 'lose'; },
   };
 }
 

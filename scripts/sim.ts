@@ -3,7 +3,7 @@
  * 自动AI（连携优先+最高倍率兜底）与随机遗物选择，输出胜率/到达层数/战斗时长。
  * 用于调难度曲线（config/tower.ts）与敌种数值（config/enemies.ts）。
  */
-import { newRun, battleOf, settleBattle, currentRewards, advanceFloor } from '../src/run/run';
+import { newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode } from '../src/run/run';
 import { stepBattle, autoPlayerAction } from '../src/battle/engine';
 import { TOWER_TOTAL } from '../config/tower';
 
@@ -18,8 +18,11 @@ const t0 = performance.now();
 for (let i = 0; i < N; i++) {
   const run = newRun();
   let guard = 0;
-  while ((run.phase === 'battle' || run.phase === 'reward') && guard++ < 100) {
-    if (run.phase === 'battle') {
+  while (run.phase !== 'won' && run.phase !== 'lost' && guard++ < 200) {
+    if (run.phase === 'map') {
+      // 基线走最硬的纯战斗路线（休整/宝箱只会让玩家更强）
+      chooseNode(run, run.nodes.includes('fight') ? 'fight' : 'boss');
+    } else if (run.phase === 'battle') {
       const s = battleOf(run);
       reach[run.floor]++;
       let g = 0;

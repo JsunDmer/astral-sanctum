@@ -1,0 +1,201 @@
+/**
+ * 收集图鉴：英雄（星级）/ 遗物 / 敌种 三个页签。
+ * 未解锁条目显示为轮廓，遭遇过的敌种与获得过的遗物自动点亮。
+ */
+import { VIEW_W } from '../ui/stage';
+import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, CYAN, RED, PURPLE, panel, header, backButton, footer, stars, diamond, chip, type Hit } from '../ui/widgets';
+import { PARTY, SKILLS } from '../../config/battle';
+import { COMBO_NAMES, PROFILE_NAMES, type ComboTag } from '../battle/types';
+import { RELICS } from '../../config/relics';
+import { ENEMIES } from '../../config/enemies';
+import { STAR_MAX, type MetaSave } from '../meta/save';
+import { CHAR_ANIMS, CHAR_FRAME, frameAt, type Assets } from '../ui/sprites';
+
+export type CollectionTab = 'heroes' | 'relics' | 'enemies';
+
+const GEM: Record<ComboTag, string> = {
+  none: '#3a4050', break: '#ff6b5e', topple: '#e8b34b', launch: '#3fd8c2', smash: '#b48aff',
+};
+
+const TABS: [CollectionTab, string][] = [['heroes', '英 雄'], ['relics', '遗 物'], ['enemies', '敌 种']];
+
+export function drawCollection(ctx: CanvasRenderingContext2D, save: MetaSave, tab: CollectionTab, now: number, assets: Assets): Hit[] {
+  header(ctx, '收 集 图 鉴', save.dust);
+  const hits: Hit[] = [backButton(ctx, '大厅')];
+
+  // 页签
+  const tw = 150, th = 36, tgap = 14;
+  const tx0 = (VIEW_W - (TABS.length * tw + (TABS.length - 1) * tgap)) / 2;
+  TABS.forEach(([id, label], i) => {
+    const x = tx0 + i * (tw + tgap), y = 80;
+    const active = id === tab;
+    ctx.fillStyle = active ? 'rgba(46,38,20,0.95)' : 'rgba(20,23,32,0.92)';
+    ctx.fillRect(x, y, tw, th);
+    ctx.strokeStyle = active ? GOLD : 'rgba(232,179,75,0.22)';
+    ctx.lineWidth = active ? 1.5 : 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, tw - 1, th - 1);
+    ctx.font = `bold 15px ${SERIF}`;
+    ctx.fillStyle = active ? GOLD : DIM;
+    ctx.textAlign = 'center';
+    ctx.fillText(label, x + tw / 2, y + 24);
+    ctx.textAlign = 'left';
+    hits.push({ x, y, w: tw, h: th, id: `tab:${id}` });
+  });
+
+  const frame = frameAt(CHAR_ANIMS.idle, now);
+  if (tab === 'heroes') drawHeroes(ctx, save, assets, frame, now);
+  else if (tab === 'relics') drawRelics(ctx, save, now);
+  else drawEnemies(ctx, save, now);
+
+  footer(ctx, 'Esc 返回大厅 · 点击页签切换');
+  return hits;
+}
+
+function drawHeroes(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Assets, frame: number, now: number): void {
+  const ids = Object.keys(PARTY);
+  const CW = 196, CH = 320, GAP = 14;
+  const x0 = (VIEW_W - (ids.length * CW + (ids.length - 1) * GAP)) / 2;
+  ids.forEach((id, i) => {
+    const cfg = PARTY[id];
+    const x = x0 + i * (CW + GAP), y = 150;
+    panel(ctx, x, y, CW, CH, 0.9);
+    // 立绘
+    const size = 120;
+    ctx.drawImage(
+      assets.chars[id],
+      frame * CHAR_FRAME, CHAR_ANIMS.idle.row * CHAR_FRAME, CHAR_FRAME, CHAR_FRAME,
+      x + (CW - size) / 2, y + 22, size, size,
+    );
+    ctx.strokeStyle = 'rgba(232,179,75,0.18)';
+    ctx.strokeRect(x + (CW - size) / 2 + 0.5, y + 22.5, size - 1, size - 1);
+    ctx.textAlign = 'center';
+    ctx.font = `bold 16px ${SERIF}`;
+    ctx.fillStyle = TEXT;
+    ctx.fillText(cfg.name, x + CW / 2, y + 176);
+    ctx.font = `12px ${SERIF}`;
+    ctx.fillStyle = cfg.color;
+    ctx.fillText(cfg.cls, x + CW / 2, y + 198);
+    stars(ctx, x + CW / 2, y + 226, save.stars[id] ?? 1, STAR_MAX, 'center', 16);
+    ctx.font = `11px ${MONO}`;
+    ctx.fillStyle = DIM;
+    ctx.fillText(`HP ${cfg.hp} · 速 ${cfg.spd}`, x + CW / 2, y + 254);
+    // 技能列表
+    const sk = SKILLS[cfg.skills[0]];
+    const sk2 = SKILLS[cfg.skills[1]];
+    ctx.font = `11px ${SERIF}`;
+    ctx.fillStyle = FAINT;
+    ctx.fillText(`${sk.name} · ${sk2.name}`, x + CW / 2, y + 278);
+    ctx.fillText('点击「队伍编成」调整上场', x + CW / 2, y + 300);
+    ctx.textAlign = 'left';
+    // 呼吸微光
+    const glow = 0.12 + 0.08 * Math.sin(now * 2 + i);
+    ctx.strokeStyle = `rgba(232,179,75,${glow})`;
+    ctx.strokeRect(x - 2.5, y - 2.5, CW + 5, CH + 5);
+  });
+}
+
+function drawRelics(ctx: CanvasRenderingContext2D, save: MetaSave, now: number): void {
+  const CW = 224, CH = 196, GAPX = 12, GAPY = 22;
+  const x0 = (VIEW_W - (5 * CW + 4 * GAPX)) / 2;
+  RELICS.forEach((r, i) => {
+    const x = x0 + (i % 5) * (CW + GAPX);
+    const y = 152 + Math.floor(i / 5) * (CH + GAPY);
+    const seen = save.relicsSeen.includes(r.id);
+    panel(ctx, x, y, CW, CH, seen ? 0.94 : 0.6);
+    const cx = x + CW / 2;
+    if (seen) {
+      const pulse = Math.sin(now * 2.4 + i) > 0;
+      diamond(ctx, cx, y + 52, 17, GOLD, pulse);
+      ctx.textAlign = 'center';
+      ctx.font = `bold 17px ${SERIF}`;
+      ctx.fillStyle = TEXT;
+      ctx.fillText(r.name, cx, y + 96);
+      ctx.strokeStyle = 'rgba(232,179,75,0.22)';
+      ctx.beginPath();
+      ctx.moveTo(x + 28, y + 112); ctx.lineTo(x + CW - 28, y + 112);
+      ctx.stroke();
+      ctx.font = `12px ${SERIF}`;
+      ctx.fillStyle = DIM;
+      ctx.fillText(r.desc, cx, y + 140);
+      ctx.font = `10px ${MONO}`;
+      ctx.fillStyle = FAINT;
+      ctx.fillText('已 收 录', cx, y + 174);
+    } else {
+      diamond(ctx, cx, y + 52, 17, '#242833', false);
+      ctx.textAlign = 'center';
+      ctx.font = `bold 17px ${SERIF}`;
+      ctx.fillStyle = FAINT;
+      ctx.fillText('？ ？ ？', cx, y + 96);
+      ctx.font = `11px ${SERIF}`;
+      ctx.fillStyle = '#3a4050';
+      ctx.fillText('在爬塔中拾取以解锁', cx, y + 140);
+    }
+    ctx.textAlign = 'left';
+  });
+}
+
+function drawEnemies(ctx: CanvasRenderingContext2D, save: MetaSave, now: number): void {
+  const ids = Object.keys(ENEMIES);
+  const CW = 372, CH = 212, GAPX = 18, GAPY = 22;
+  const x0 = (VIEW_W - (3 * CW + 2 * GAPX)) / 2;
+  ids.forEach((id, i) => {
+    const cfg = ENEMIES[id];
+    const x = x0 + (i % 3) * (CW + GAPX);
+    const y = 130 + Math.floor(i / 3) * (CH + GAPY);
+    const seen = save.enemiesSeen.includes(id);
+    panel(ctx, x, y, CW, CH, seen ? 0.94 : 0.6);
+    if (!seen) {
+      ctx.font = `bold 18px ${SERIF}`;
+      ctx.fillStyle = FAINT;
+      ctx.textAlign = 'center';
+      ctx.fillText('？ ？ ？', x + CW / 2, y + 92);
+      ctx.font = `11px ${SERIF}`;
+      ctx.fillStyle = '#3a4050';
+      ctx.fillText('尚未遭遇 · 抵达对应楼层以解锁', x + CW / 2, y + 120);
+      ctx.textAlign = 'left';
+      return;
+    }
+    // 头像色块
+    ctx.fillStyle = cfg.color;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(x + 18, y + 20, 64, 64);
+    ctx.globalAlpha = 1;
+    if (cfg.hue) {
+      ctx.fillStyle = 'rgba(11,14,20,0.25)';
+      ctx.fillRect(x + 18, y + 20, 64, 64);
+    }
+    ctx.font = `bold 18px ${SERIF}`;
+    ctx.fillStyle = TEXT;
+    ctx.fillText(cfg.name, x + 96, y + 42);
+    if (cfg.title) {
+      ctx.font = `11px ${SERIF}`;
+      ctx.fillStyle = 'rgba(232,179,75,0.55)';
+      ctx.fillText(`· ${cfg.title}`, x + 96 + ctx.measureText(cfg.name).width + 34, y + 42);
+    }
+    let cx = x + 96;
+    if (cfg.profile) cx += chip(ctx, cx, y + 54, PROFILE_NAMES[cfg.profile], '#c9a06a') + 6;
+    for (const t of cfg.comboImmune ?? []) cx += chip(ctx, cx, y + 54, `${COMBO_NAMES[t]}免疫`, GEM[t]) + 6;
+
+    ctx.font = `11px ${MONO}`;
+    ctx.fillStyle = DIM;
+    ctx.fillText(`HP ${cfg.hp}  攻 ${cfg.atk}  防 ${cfg.def}  速 ${cfg.spd}`, x + 18, y + 106);
+    ctx.font = `12px ${SERIF}`;
+    ctx.fillStyle = FAINT;
+    const skills = cfg.skills.map(s => s.name).join(' / ');
+    ctx.fillText(`技能：${skills}`, x + 18, y + 130);
+    // 韧性剖面
+    const tough = cfg.toughness;
+    const toughStr = ['break', 'topple', 'launch', 'smash']
+      .map(t => `${COMBO_NAMES[t as ComboTag]} ${tough[t as Exclude<ComboTag, 'none'>]}`)
+      .join(' · ');
+    ctx.fillStyle = '#4a5060';
+    ctx.fillText(`韧性：${toughStr}`, x + 18, y + 152);
+    if ((cfg.smashMul ?? 0) > 0) {
+      ctx.fillStyle = PURPLE;
+      ctx.fillText(`落地追击 ×${cfg.smashMul}`, x + 18, y + 174);
+    }
+    const glow = 0.1 + 0.06 * Math.sin(now * 2 + i);
+    ctx.strokeStyle = `rgba(255,107,94,${glow + 0.08})`;
+    ctx.strokeRect(x - 2.5, y - 2.5, CW + 5, CH + 5);
+  });
+}

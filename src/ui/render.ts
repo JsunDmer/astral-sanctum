@@ -623,7 +623,7 @@ function drawResult(ctx: CanvasRenderingContext2D, s: BattleState): void {
   ctx.fillText(s.result === 'win' ? '勝 利' : '全 滅', VIEW_W / 2, VIEW_H / 2 - 16);
   ctx.font = `15px ${SERIF}`;
   ctx.fillStyle = '#d8d4c8';
-  ctx.fillText('按 R 重新开始', VIEW_W / 2, VIEW_H / 2 + 36);
+  ctx.fillText('战斗结算中……', VIEW_W / 2, VIEW_H / 2 + 36);
   ctx.textAlign = 'left';
 }
 
