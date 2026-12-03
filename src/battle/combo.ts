@@ -27,9 +27,9 @@ export function nextAdvanceableStage(b: BossState): ComboTag | undefined {
   return undefined;
 }
 
-/** 落地追击倍率：敌种可覆盖（巨躯2.0、飞行2.2），默认3.0 */
-export function smashMulOf(cfg: BossConfig): number {
-  return cfg.smashMul ?? COMBO.smashMultiplier;
+/** 落地追击倍率：敌种覆盖（巨躯2.0、飞行2.2）叠加遗物加成，默认3.0 */
+export function smashMulOf(s: BattleState): number {
+  return (s.boss.cfg.smashMul ?? COMBO.smashMultiplier) + s.mods.smashMulExtra;
 }
 
 const DURATIONS: Record<ComboTag, number> = {
@@ -54,7 +54,7 @@ export function addBreakPower(s: BattleState, power: number): void {
 
   const immune = s.tick < b.immuneUntil;
   const tough = b.cfg.toughness.break * (immune ? 1 + COMBO.immunityToughBonus : 1);
-  b.accum.break += breakPowerOf(power);
+  b.accum.break += Math.round(breakPowerOf(power) * (1 + s.mods.breakPowerPct));
   if (b.accum.break < tough) {
     addLog(s, `破防值累积 ${Math.round(b.accum.break)}/${Math.round(tough)}`, 'combo');
     return;
@@ -102,12 +102,18 @@ export function tryComboAdvance(s: BattleState, tag: ComboTag, power: number): b
     b.immuneUntil = s.tick + COMBO.immunityDuration;
     b.exhaustUntil = s.tick + COMBO.exhaustDuration;
     s.comboPoints = Math.min(RULES.comboPointsMax, s.comboPoints + 1);
+    if (s.mods.healOnSmashPct > 0) {
+      for (const u of s.units) {
+        if (u.alive) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * s.mods.healOnSmashPct);
+      }
+    }
     addLog(s, '💥 素质四连完成！落地追击！Boss力竭，获得1连携点', 'combo');
     return true;
   }
 
   b.comboState = tag;
-  b.comboUntil = s.tick + DURATIONS[tag];
+  const extra = tag === 'topple' || tag === 'launch' ? s.mods.windowExtra : 0;
+  b.comboUntil = s.tick + DURATIONS[tag] + extra;
   b.frozen = tag === 'topple' || tag === 'launch';
   addLog(s, `🔥 触发${labelOf(tag)}！${b.frozen ? 'Boss行动槽冻结' : ''}`, 'combo');
   return true;
@@ -131,8 +137,8 @@ export function bossEffectiveDef(s: BattleState): number {
   const b = s.boss;
   let mul = 1;
   if (b.comboState !== 'none') {
-    // 破防减防在后续段位持续生效（连携期间防御都被压制）
-    mul -= COMBO.breakDefDown;
+    // 破防减防在后续段位持续生效（连携期间防御都被压制）；遗物可再压低
+    mul -= COMBO.breakDefDown + s.mods.breakDefDownExtra;
   }
   if (s.tick < b.exhaustUntil) mul -= COMBO.exhaustDefDown;
   if (s.tick < b.defBuffUntil) mul += 0.2;

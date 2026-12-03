@@ -39,7 +39,7 @@ export function bossTurn(s: BattleState): void {
       ? fronts(s).filter(u => u.alive)
       : [weakestFront(s)].filter((u): u is Unit => !!u);
     for (const t of targets) {
-      const dmg = b.cfg.atk * skill.power * (100 / (100 + effDef(t, s.tick)));
+      const dmg = b.cfg.atk * skill.power * (100 / (100 + effDef(t, s.tick))) * (1 - s.mods.dmgTakenPct);
       t.hp = Math.max(0, t.hp - dmg);
       addLog(s, `Boss「${skill.name}」命中 ${t.cfg.name}，造成 ${Math.round(dmg)} 伤害`, 'boss');
       if (t.hp <= 0) killUnit(s, t);
@@ -82,16 +82,26 @@ function killUnit(s: BattleState, u: Unit): void {
 }
 
 /**
- * 自动行动（供测试与演示模式）：
- * 优先打能推进下一段位的技能 → 缺段位时切换出入场技补位 → 否则最高倍率技能。
+ * 自动行动（供测试/模拟与演示模式）：
+ * 危急治疗 → 优先打能推进下一段位的技能 → 缺段位时切换出入场技补位 → 否则最高倍率技能。
  */
 export function autoPlayerAction(s: BattleState, unitId: string): void {
   const acts = availableActions(s, unitId);
+  const u = unitById(s, unitId);
+  // 0) 危急治疗：自身低血用单体治疗，任前卫低血用全体治疗
+  for (const a of acts) {
+    if (a.type !== 'skill') continue;
+    const k = SKILL_LOOKUP[a.skillId];
+    if (k?.kind !== 'heal') continue;
+    const need = k.healAll
+      ? s.units.some(x => x.alive && x.front && x.hp / x.maxHp < 0.4)
+      : u.hp / u.maxHp < 0.4;
+    if (need) { playerAttack(s, unitId, a.skillId); return; }
+  }
   const nextTag = nextAdvanceableStage(s.boss);
   // 1) 手里有能推进下一段的技能就直接用
   for (const a of acts) {
     if (a.type === 'skill') {
-      const u = unitById(s, unitId);
       const skill = SKILL_LOOKUP[a.skillId];
       if (skill && skill.tag === nextTag && skill.comboPower > 0) {
         playerAttack(s, unitId, a.skillId);
@@ -100,7 +110,6 @@ export function autoPlayerAction(s: BattleState, unitId: string): void {
     }
   }
   // 2) 后备入场技能补下一段
-  const u = unitById(s, unitId);
   const bench = benchOf(s, u);
   if (nextTag && bench && acts.some(a => a.type === 'switch') && bench.cfg.entry.tag === nextTag) {
     doSwitch(s, unitId);

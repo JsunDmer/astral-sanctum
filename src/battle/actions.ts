@@ -45,9 +45,9 @@ export function playerAttack(s: BattleState, unitId: string, skillId: string | n
     if (skill?.bonusVsState && s.boss.comboState === skill.bonusVsState) {
       dmg *= 1 + (skill.bonusPct ?? 0);
     }
-    // 落地追击段命中时按敌种倍率放大（默认×3，巨躯2.0/飞行2.2）
+    // 落地追击段命中时按敌种倍率放大（默认×3，巨躯2.0/飞行2.2，遗物可加成）
     const smashing = tag === 'smash' && s.boss.comboState === 'launch';
-    const smashMul = smashMulOf(s.boss.cfg);
+    const smashMul = smashMulOf(s);
     if (smashing) dmg *= smashMul;
     s.boss.hp = Math.max(0, s.boss.hp - dmg);
     addLog(s, `${u.cfg.name} 使用 ${skill ? skill.name : '普攻'}，造成 ${Math.round(dmg)} 伤害${smashing ? `（×${smashMul}落地追击！）` : ''}`, 'player');
@@ -111,11 +111,12 @@ export function doSwitch(s: BattleState, unitId: string): void {
       }
       addLog(s, `${bench.cfg.name} 入场技「${e.name}」：全队回复`, 'player');
     } else if (e.power > 0) {
-      const dmg = bench.cfg.atk * e.power * (100 / (100 + bossEffectiveDef(s))) * bossDamageTakenMul(s);
+      const ep = e.power * (1 + s.mods.entryPowerPct); // 遗物：入场技威力加成
+      const dmg = bench.cfg.atk * ep * (100 / (100 + bossEffectiveDef(s))) * bossDamageTakenMul(s);
       const smashing = e.tag === 'smash' && s.boss.comboState === 'launch';
-      s.boss.hp = Math.max(0, s.boss.hp - dmg * (smashing ? smashMulOf(s.boss.cfg) : 1));
+      s.boss.hp = Math.max(0, s.boss.hp - dmg * (smashing ? smashMulOf(s) : 1));
       addLog(s, `${bench.cfg.name} 入场技「${e.name}」造成 ${Math.round(dmg)} 伤害`, 'player');
-      addBreakPower(s, e.power);
+      addBreakPower(s, ep);
       tryComboAdvance(s, e.tag, e.comboPower);
     }
   }

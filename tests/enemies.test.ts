@@ -16,7 +16,7 @@ describe('敌种韧性剖面', () => {
     expect(s.boss.comboState).toBe('break');
     expect(tryComboAdvance(s, 'launch', 999)).toBe(true);
     expect(s.boss.comboState).toBe('launch');
-    expect(smashMulOf(ENEMIES.colossus)).toBe(2.0);
+    expect(smashMulOf(s)).toBe(2.0);
   });
 
   it('飞行型：挑飞免疫，倒地后直接落地，追击倍率2.2', () => {
@@ -26,7 +26,7 @@ describe('敌种韧性剖面', () => {
     expect(tryComboAdvance(s, 'smash', 130)).toBe(true);
     expect(s.boss.comboState).toBe('none');
     expect(s.comboPoints).toBe(1);
-    expect(smashMulOf(ENEMIES.gargoyle)).toBe(2.2);
+    expect(smashMulOf(s)).toBe(2.2);
   });
 
   it('灵体型：破防免疫，破防值不累积且无法开启连携', () => {
@@ -47,7 +47,7 @@ describe('敌种韧性剖面', () => {
     expect(isStageImmune(ENEMIES.ironGuard, 'topple')).toBe(false);
     b.comboState = 'topple'; expect(nextAdvanceableStage(b)).toBe('launch');
     b.comboState = 'launch'; expect(nextAdvanceableStage(b)).toBe('smash');
-    expect(smashMulOf(ENEMIES.ironGuard)).toBe(COMBO.smashMultiplier);
+    expect(smashMulOf(s)).toBe(COMBO.smashMultiplier);
   });
 
   it('技能表完整：每个敌种至少有2个攻击技能，id全局唯一', () => {

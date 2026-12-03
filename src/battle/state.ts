@@ -3,22 +3,41 @@
  * 初始槽值 = SPD × 系数（前卫4、Boss3、后备0），与设计文档2.4.1一致。
  */
 import { RULES } from '../../config/battle';
-import type { BattleState, BossConfig, BossState, CharacterConfig, Unit } from './types';
+import { NO_MODS, type BattleMods, type BattleState, type BossConfig, type BossState, type CharacterConfig, type Unit } from './types';
+
+export interface BattleInit {
+  mods?: Partial<BattleMods>;
+  carryHp?: Record<string, number>; // 爬塔跨层HP（unitId → 当前HP）
+}
 
 export function createBattle(
   party: Record<string, CharacterConfig>,
   bossCfg: BossConfig,
+  init: BattleInit = {},
 ): BattleState {
-  const units: Unit[] = Object.values(party).map(cfg => ({
-    cfg,
-    hp: cfg.hp, maxHp: cfg.hp,
-    gauge: cfg.front ? cfg.spd * 4 : 0,
-    front: cfg.front,
-    alive: true,
-    cooldowns: {},
-    entryReadyAt: 0,
-    buffs: [],
-  }));
+  const mods: BattleMods = { ...NO_MODS, ...init.mods };
+  // 克隆cfg再套遗物修正：PARTY是全局共享配置，绝不能原地改
+  const units: Unit[] = Object.values(party).map(cfgRaw => {
+    const cfg = { ...cfgRaw };
+    if (mods.hpPct) cfg.hp = Math.round(cfg.hp * (1 + mods.hpPct));
+    if (mods.atkPct) {
+      cfg.atk = Math.round(cfg.atk * (1 + mods.atkPct));
+      cfg.mag = Math.round(cfg.mag * (1 + mods.atkPct));
+    }
+    if (mods.spdPct) cfg.spd = Math.round(cfg.spd * (1 + mods.spdPct));
+    const carried = init.carryHp?.[cfg.id];
+    const hp = Math.max(1, Math.min(cfg.hp, carried ?? cfg.hp));
+    return {
+      cfg,
+      hp, maxHp: cfg.hp,
+      gauge: cfg.front ? cfg.spd * 4 : 0,
+      front: cfg.front,
+      alive: true,
+      cooldowns: {},
+      entryReadyAt: 0,
+      buffs: [],
+    };
+  });
   const boss: BossState = {
     cfg: bossCfg,
     hp: bossCfg.hp, maxHp: bossCfg.hp,
@@ -37,6 +56,7 @@ export function createBattle(
     comboPoints: 0,
     log: [{ tick: 0, text: `遭遇 ${bossCfg.name}！`, kind: 'system' }],
     result: 'ongoing',
+    mods,
   };
 }
 
