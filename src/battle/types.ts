@@ -104,6 +104,26 @@ export interface BossState {
 
 export interface LogEntry { tick: number; text: string; kind: 'player' | 'boss' | 'combo' | 'system' }
 
+/** 遗物对战斗数值的修正（config/relics.ts 的 modsOf 累加生成；全部为加法字段） */
+export interface BattleMods {
+  atkPct: number;           // 全队攻击/魔力
+  hpPct: number;            // 全队最大HP
+  spdPct: number;           // 全队速度
+  dmgTakenPct: number;      // 我方受伤减免（0~1）
+  breakDefDownExtra: number;// 破防期间额外减防
+  breakPowerPct: number;    // 破防值累积速度
+  windowExtra: number;      // 倒地/挑飞窗口延长tick
+  smashMulExtra: number;    // 落地追击倍率加成
+  entryPowerPct: number;    // 入场技威力
+  healOnSmashPct: number;   // 四连完成全队回复
+}
+
+export const NO_MODS: BattleMods = {
+  atkPct: 0, hpPct: 0, spdPct: 0, dmgTakenPct: 0,
+  breakDefDownExtra: 0, breakPowerPct: 0, windowExtra: 0,
+  smashMulExtra: 0, entryPowerPct: 0, healOnSmashPct: 0,
+};
+
 /** 玩家在当前行动回合可执行的指令 */
 export type Action =
   | { type: 'basic' }
@@ -119,4 +139,5 @@ export interface BattleState {
   comboPoints: number;
   log: LogEntry[];
   result: 'ongoing' | 'win' | 'lose';
+  mods: BattleMods;           // 遗物修正（爬塔层内生效）
 }

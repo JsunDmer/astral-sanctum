@@ -31,7 +31,9 @@ const BOSS_SCALE = 2.9;
 const dust = new Dust();
 let lastNow = 0;
 
-export function render(ctx: CanvasRenderingContext2D, s: BattleState, assets: Assets, scene: SceneLayers, fx: FxLayer, now: number): Button[] {
+export interface RunHud { floor: number; total: number; relicCount: number }
+
+export function render(ctx: CanvasRenderingContext2D, s: BattleState, assets: Assets, scene: SceneLayers, fx: FxLayer, now: number, hud?: RunHud): Button[] {
   const dt = Math.min(0.05, now - lastNow || 0.016);
   lastNow = now;
   ctx.imageSmoothingEnabled = false;
@@ -54,6 +56,7 @@ export function render(ctx: CanvasRenderingContext2D, s: BattleState, assets: As
   ctx.restore();
 
   drawVignette(ctx);
+  if (hud) drawFloorTag(ctx, hud);
   drawBossPanel(ctx, s, now);
   drawTimeline(ctx, s);
   const buttons = drawCommandBar(ctx, s, now);
@@ -220,6 +223,20 @@ function bossHeadline(s: BattleState): { title: string; sub: string; color: stri
   }
   const title = COMBO_NAMES[b.comboState];
   return { title, sub: `${b.frozen ? '❄ 行动冻结 · ' : ''}剩余 ${left.toFixed(0)}t`, color: GEM[b.comboState] };
+}
+
+/** 顶中层数签：第 N/10 层 + 遗物数 */
+function drawFloorTag(ctx: CanvasRenderingContext2D, hud: RunHud): void {
+  const w = 156, x = (VIEW_W - w) / 2, y = 10;
+  panel(ctx, x, y, w, 42);
+  ctx.textAlign = 'center';
+  ctx.font = `bold 15px ${SERIF}`;
+  ctx.fillStyle = '#e8b34b';
+  ctx.fillText(`第 ${hud.floor} / ${hud.total} 层`, x + w / 2, y + 20);
+  ctx.font = `10px ${MONO}`;
+  ctx.fillStyle = hud.relicCount > 0 ? '#c9a06a' : '#5a6070';
+  ctx.fillText(hud.relicCount > 0 ? `遗物 ×${hud.relicCount}` : '无 · 遗物', x + w / 2, y + 34);
+  ctx.textAlign = 'left';
 }
 
 // ---------- L6 HUD ----------

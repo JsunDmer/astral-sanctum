@@ -15,8 +15,8 @@ describe('Boss回合', () => {
     const before = target.hp;
     s.boss.nextSkillIdx = 0; // 普通劈砍 power1.0
     bossTurn(s);
-    // atk150 × 1.0 × 100/(100+def20) = 125
-    expect(before - target.hp).toBeCloseTo(150 * (100 / 120), 5);
+    // atk × 1.0 × 100/(100+def20)
+    expect(before - target.hp).toBeCloseTo(BOSS.atk * (100 / 120), 5);
     expect(s.boss.gauge).toBe(0);
   });
 

@@ -13,7 +13,7 @@ export const ENEMIES: Record<string, BossConfig> = {
   skeleton: {
     id: 'skeleton', name: '骷髅战士', title: '训练区的游荡者', color: '#c9c2a8',
     profile: 'normal', hue: 0,
-    spd: 105, hp: 3200, atk: 90, def: 60, res: 30,
+    spd: 105, hp: 3200, atk: 104, def: 60, res: 30,
     toughness: { break: 180, topple: 80, launch: 100, smash: 120 },
     skills: [
       { id: 'sklSlash', name: '锈剑劈砍', power: 1.0, target: 'single', delay: 0, desc: '单体攻击' },
@@ -23,7 +23,7 @@ export const ENEMIES: Record<string, BossConfig> = {
   stoneGuard: {
     id: 'stoneGuard', name: '岩石傀儡', title: '苔藓覆盖的守卫', color: '#8a9a6a',
     profile: 'heavy', hue: -50,
-    spd: 90, hp: 5200, atk: 110, def: 100, res: 40,
+    spd: 90, hp: 5200, atk: 127, def: 100, res: 40,
     toughness: { break: 260, topple: 60, launch: 100, smash: 120 },
     skills: [
       { id: 'stnFist', name: '岩拳', power: 1.0, target: 'single', delay: 0, desc: '单体攻击' },
@@ -34,7 +34,7 @@ export const ENEMIES: Record<string, BossConfig> = {
   gargoyle: {
     id: 'gargoyle', name: '石像鬼', title: '盘旋的哨兵', color: '#6ab08a',
     profile: 'flying', hue: 90,
-    spd: 115, hp: 4200, atk: 120, def: 80, res: 50,
+    spd: 115, hp: 4200, atk: 138, def: 80, res: 50,
     toughness: { break: 200, topple: 70, launch: 0, smash: 110 },
     comboImmune: ['launch'], smashMul: 2.2,
     skills: [
@@ -45,7 +45,7 @@ export const ENEMIES: Record<string, BossConfig> = {
   wraith: {
     id: 'wraith', name: '怨灵', title: '不散的执念', color: '#8ab8d8',
     profile: 'spirit', hue: 180,
-    spd: 110, hp: 3800, atk: 130, def: 90, res: 60,
+    spd: 110, hp: 3800, atk: 150, def: 90, res: 60,
     toughness: { break: 0, topple: 60, launch: 100, smash: 120 },
     comboImmune: ['break'],
     skills: [
@@ -56,7 +56,7 @@ export const ENEMIES: Record<string, BossConfig> = {
   colossus: {
     id: 'colossus', name: '远古巨像', title: '沉睡的巨物', color: '#b06a3e',
     profile: 'colossus', hue: 30,
-    spd: 85, hp: 9000, atk: 150, def: 110, res: 50,
+    spd: 85, hp: 9000, atk: 173, def: 110, res: 50,
     toughness: { break: 220, topple: 0, launch: 90, smash: 110 },
     comboImmune: ['topple'], smashMul: 2.0,
     skills: [
@@ -68,7 +68,7 @@ export const ENEMIES: Record<string, BossConfig> = {
   ironGuard: {
     id: 'ironGuard', name: '铁壁守卫', title: '遗迹的看守者', color: '#c0392b',
     profile: 'heavy', hue: 0,
-    spd: 120, hp: 8000, atk: 150, def: 120, res: 60,
+    spd: 120, hp: 8000, atk: 175, def: 120, res: 60,
     toughness: { break: 180, topple: 80, launch: 100, smash: 120 },
     skills: [
       { id: 'bossCleave', name: '普通劈砍', power: 1.0, target: 'single', delay: 0, desc: '单体攻击' },
