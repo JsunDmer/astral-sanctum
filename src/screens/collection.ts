@@ -8,16 +8,19 @@ import { PARTY, SKILLS } from '../../config/battle';
 import { COMBO_NAMES, PROFILE_NAMES, type ComboTag } from '../battle/types';
 import { RELICS } from '../../config/relics';
 import { ENEMIES } from '../../config/enemies';
+import { CLASSES, GROWTH_LABELS } from '../../config/classes';
 import { STAR_MAX, type MetaSave } from '../meta/save';
 import { CHAR_ANIMS, CHAR_FRAME, frameAt, type Assets } from '../ui/sprites';
 
-export type CollectionTab = 'heroes' | 'relics' | 'enemies';
+export type CollectionTab = 'heroes' | 'classes' | 'relics' | 'enemies';
 
 const GEM: Record<ComboTag, string> = {
   none: '#3a4050', break: '#ff6b5e', topple: '#e8b34b', launch: '#3fd8c2', smash: '#b48aff',
 };
 
-const TABS: [CollectionTab, string][] = [['heroes', '英 雄'], ['relics', '遗 物'], ['enemies', '敌 种']];
+const TABS: [CollectionTab, string][] = [
+  ['heroes', '英 雄'], ['classes', '职 业'], ['relics', '遗 物'], ['enemies', '敌 种'],
+];
 
 export function drawCollection(ctx: CanvasRenderingContext2D, save: MetaSave, tab: CollectionTab, now: number, assets: Assets): Hit[] {
   header(ctx, '收 集 图 鉴', save.dust);
@@ -44,10 +47,11 @@ export function drawCollection(ctx: CanvasRenderingContext2D, save: MetaSave, ta
 
   const frame = frameAt(CHAR_ANIMS.idle, now);
   if (tab === 'heroes') drawHeroes(ctx, save, assets, frame, now, hits);
+  else if (tab === 'classes') drawClasses(ctx, assets, frame, now, hits);
   else if (tab === 'relics') drawRelics(ctx, save, now);
   else drawEnemies(ctx, save, now);
 
-  footer(ctx, 'Esc 返回大厅 · 点击页签切换 · 点击英雄卡查看档案');
+  footer(ctx, 'Esc 返回大厅 · 点击页签切换 · 英雄/职业卡可看详情');
   return hits;
 }
 
@@ -92,6 +96,77 @@ function drawHeroes(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Asset
     const glow = 0.12 + 0.08 * Math.sin(now * 2 + i);
     ctx.strokeStyle = `rgba(232,179,75,${glow})`;
     ctx.strokeRect(x - 2.5, y - 2.5, CW + 5, CH + 5);
+  });
+}
+
+function drawClasses(ctx: CanvasRenderingContext2D, assets: Assets, frame: number, now: number, hits: Hit[]): void {
+  const CW = 372, CH = 214, GAPX = 18, GAPY = 20;
+  const x0 = (VIEW_W - (3 * CW + 2 * GAPX)) / 2;
+  CLASSES.forEach((c, i) => {
+    const hero = Object.values(PARTY).find(h => h.cls === c.id);
+    const color = hero?.color ?? GOLD;
+    const x = x0 + (i % 3) * (CW + GAPX);
+    const y = 130 + Math.floor(i / 3) * (CH + GAPY);
+    panel(ctx, x, y, CW, CH, 0.92);
+
+    // 标题行：宝石 + 职业名 + 路线签
+    diamond(ctx, x + 36, y + 30, 10, color, Math.sin(now * 2.2 + i) > 0.2);
+    ctx.font = `bold 18px ${SERIF}`;
+    ctx.fillStyle = TEXT;
+    ctx.fillText(c.name, x + 56, y + 36);
+    const nw = ctx.measureText(c.name).width;
+    chip(ctx, x + 56 + nw + 10, y + 20, c.line, '#c9a06a');
+
+    // 定位/武器签
+    let cx = x + 18;
+    cx += chip(ctx, cx, y + 50, c.role, GOLD) + 6;
+    cx += chip(ctx, cx, y + 50, c.combat, '#8a8f9c') + 6;
+    chip(ctx, cx, y + 50, `武器 ${c.weapon}`, '#5a6070');
+
+    // 成长六维（星点）
+    const cellW = (CW - 36) / 6;
+    c.growth.forEach((g, gi) => {
+      const gx = x + 18 + gi * cellW;
+      ctx.textAlign = 'center';
+      ctx.font = `10px ${SERIF}`;
+      ctx.fillStyle = FAINT;
+      ctx.fillText(GROWTH_LABELS[gi], gx + cellW / 2, y + 88);
+      const dotW = 6, gap = 2, total = 5 * dotW + 4 * gap;
+      for (let d = 0; d < 5; d++) {
+        ctx.fillStyle = d < g ? color : '#242833';
+        ctx.fillRect(gx + (cellW - total) / 2 + d * (dotW + gap), y + 96, dotW, 6);
+      }
+      ctx.textAlign = 'left';
+    });
+
+    // 特色
+    ctx.font = `12px ${SERIF}`;
+    ctx.fillStyle = DIM;
+    wrapText(ctx, c.desc, x + 18, y + 126, CW - 36, 18);
+
+    // 持有英雄（点击跳转档案）
+    ctx.strokeStyle = 'rgba(232,179,75,0.14)';
+    ctx.beginPath();
+    ctx.moveTo(x + 18, y + 150); ctx.lineTo(x + CW - 18, y + 150);
+    ctx.stroke();
+    if (hero) {
+      ctx.drawImage(
+        assets.chars[hero.id],
+        frame * CHAR_FRAME, CHAR_ANIMS.idle.row * CHAR_FRAME, CHAR_FRAME, CHAR_FRAME,
+        x + 18, y + 156, 48, 48,
+      );
+      ctx.font = `bold 14px ${SERIF}`;
+      ctx.fillStyle = TEXT;
+      ctx.fillText(hero.name, x + 78, y + 176);
+      ctx.font = `11px ${SERIF}`;
+      ctx.fillStyle = FAINT;
+      ctx.fillText('当前持有 · 点击查看英雄档案', x + 78, y + 194);
+      hits.push({ x, y, w: CW, h: CH, id: `heroinfo:${hero.id}` });
+    } else {
+      ctx.font = `12px ${SERIF}`;
+      ctx.fillStyle = FAINT;
+      ctx.fillText('当前无人持有此职业', x + 18, y + 182);
+    }
   });
 }
 
@@ -199,4 +274,20 @@ function drawEnemies(ctx: CanvasRenderingContext2D, save: MetaSave, now: number)
     ctx.strokeStyle = `rgba(255,107,94,${glow + 0.08})`;
     ctx.strokeRect(x - 2.5, y - 2.5, CW + 5, CH + 5);
   });
+}
+
+/** 中文按字符折行 */
+function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth: number, lineH: number): void {
+  let line = '';
+  let cy = y;
+  for (const ch of text) {
+    if (ctx.measureText(line + ch).width > maxWidth && line) {
+      ctx.fillText(line, x, cy);
+      line = ch;
+      cy += lineH;
+    } else {
+      line += ch;
+    }
+  }
+  if (line) ctx.fillText(line, x, cy);
 }
