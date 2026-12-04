@@ -8,6 +8,7 @@ import { POST_BATTLE_HEAL, REVIVE_HP_PCT, TOWER, TOWER_TOTAL, floorEnemy, scaleE
 import { RELICS, modsOf, rollRewards, type RelicDef } from '../../config/relics';
 import { createBattle } from '../battle/state';
 import { NO_MODS, type BattleMods, type BattleState, type BossConfig, type CharacterConfig } from '../battle/types';
+import { xpForBattle } from '../meta/level';
 
 export type NodeKind = 'fight' | 'elite' | 'rest' | 'treasure' | 'boss';
 
@@ -22,6 +23,7 @@ export interface RunState {
   party: Record<string, CharacterConfig>;
   extraMods: Partial<BattleMods>; // 局外加成（星级等），与遗物修正相加
   stats: { fights: number; eliteWins: number };
+  xp: number;                  // 本轮战斗累计经验（结束入档时发给每名英雄）
 }
 
 export interface RunOptions {
@@ -36,7 +38,7 @@ export function newRun(opts: RunOptions = {}): RunState {
     floor: 1, hp: {}, maxHp: {}, relics: [], phase: 'map',
     nodes: rollNodes(1, rng), node: null,
     party: opts.party ?? PARTY, extraMods: opts.extraMods ?? {},
-    stats: { fights: 0, eliteWins: 0 },
+    stats: { fights: 0, eliteWins: 0 }, xp: 0,
   };
 }
 
@@ -113,7 +115,7 @@ function healAll(run: RunState, pct: number): void {
   }
 }
 
-/** 战斗结算：胜→携带HP并进入奖励/登顶；负→本轮结束 */
+/** 战斗结算：胜→携带HP并进入奖励/登顶；负→本轮结束。两者都累计经验 */
 export function settleBattle(run: RunState, s: BattleState): void {
   if (s.result === 'win') {
     run.hp = {};
@@ -127,8 +129,10 @@ export function settleBattle(run: RunState, s: BattleState): void {
     }
     run.stats.fights += 1;
     if (run.node === 'elite' || run.node === 'boss') run.stats.eliteWins += 1;
+    run.xp += xpForBattle(run.floor, true);
     run.phase = run.floor >= TOWER_TOTAL ? 'won' : 'reward';
   } else if (s.result === 'lose') {
+    run.xp += xpForBattle(run.floor, false);
     run.phase = 'lost';
   }
 }

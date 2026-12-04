@@ -6,6 +6,7 @@ import { VIEW_W } from '../ui/stage';
 import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, RED, CYAN, PURPLE, GREEN, panel, header, backButton, button, footer, stars, diamond, type Hit } from '../ui/widgets';
 import { PARTY, SKILLS } from '../../config/battle';
 import { COMBO_NAMES, type ComboTag } from '../battle/types';
+import { heroLevel, leveledHero } from '../meta/level';
 import type { MetaSave } from '../meta/save';
 import { CHAR_ANIMS, CHAR_FRAME, frameAt, type Assets } from '../ui/sprites';
 
@@ -31,8 +32,9 @@ export function drawParty(ctx: CanvasRenderingContext2D, save: MetaSave, assets:
 
   const frame = frameAt(CHAR_ANIMS.idle, now);
   order.slice(0, 6).forEach((id, i) => {
-    const cfg = PARTY[id];
+    const cfg = leveledHero(id, save.levels);
     if (!cfg) return;
+    const lv = heroLevel(save.levels, id).lv;
     const row = i < 3 ? 0 : 1;
     const col = i % 3;
     const x = x0 + col * (CW + GAPX);
@@ -72,6 +74,10 @@ export function drawParty(ctx: CanvasRenderingContext2D, save: MetaSave, assets:
     ctx.font = `12px ${SERIF}`;
     ctx.fillStyle = cfg.color;
     ctx.fillText(cfg.cls, tx, y + 52);
+    const clsW = ctx.measureText(cfg.cls).width;
+    ctx.font = `bold 11px ${MONO}`;
+    ctx.fillStyle = lv > 1 ? GOLD : FAINT;
+    ctx.fillText(`Lv.${lv}`, tx + clsW + 8, y + 52);
     stars(ctx, tx, y + 70, save.stars[id] ?? 1, 5, 'left', 12);
 
     // 数值

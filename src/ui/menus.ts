@@ -81,8 +81,12 @@ export function drawRewardOverlay(
   return hits;
 }
 
-/** Run结局：登顶或失败。summary为入档结果（星尘收益/新纪录） */
-export function drawEndOverlay(ctx: CanvasRenderingContext2D, run: RunState, summary: { dustGained: number; newBest: boolean; won: boolean }, now: number): MenuHit {
+/** Run结局：登顶或失败。summary为入档结果（星尘/经验收益、新纪录） */
+export function drawEndOverlay(
+  ctx: CanvasRenderingContext2D, run: RunState,
+  summary: { dustGained: number; newBest: boolean; won: boolean; xpGained: number; levelsGained: number },
+  now: number,
+): MenuHit {
   dim(ctx, 0.85);
   const won = run.phase === 'won';
   ctx.textAlign = 'center';
@@ -98,19 +102,25 @@ export function drawEndOverlay(ctx: CanvasRenderingContext2D, run: RunState, sum
     ctx.fillStyle = '#7a8090';
     ctx.fillText(names, VIEW_W / 2, 306);
   }
-  // 星尘收益与新纪录
+  // 星尘/经验收益与新纪录
   ctx.font = `bold 20px ${MONO}`;
   ctx.fillStyle = '#e8b34b';
-  ctx.fillText(`星尘 +${summary.dustGained}`, VIEW_W / 2, 360);
+  ctx.fillText(`星尘 +${summary.dustGained}`, VIEW_W / 2, 358);
+  if (summary.xpGained > 0) {
+    ctx.font = `bold 15px ${MONO}`;
+    ctx.fillStyle = '#6fd08a';
+    const up = summary.levelsGained > 0 ? ` · 升级 ×${summary.levelsGained}` : '';
+    ctx.fillText(`经验 +${summary.xpGained}${up}`, VIEW_W / 2, 386);
+  }
   if (summary.newBest) {
     ctx.font = `bold 14px ${SERIF}`;
     ctx.fillStyle = `rgba(232,179,75,${0.6 + 0.4 * Math.sin(now * 4)})`;
-    ctx.fillText('◆ 新 纪 录 ◆', VIEW_W / 2, 392);
+    ctx.fillText('◆ 新 纪 录 ◆', VIEW_W / 2, 414);
   }
   const blink = 0.5 + 0.5 * Math.sin(now * 4);
   ctx.font = `14px ${SERIF}`;
   ctx.fillStyle = `rgba(232,179,75,${0.4 + 0.6 * blink})`;
-  ctx.fillText('点击任意处 或按 Enter 返回大厅', VIEW_W / 2, 444);
+  ctx.fillText('点击任意处 或按 Enter 返回大厅', VIEW_W / 2, 456);
   ctx.textAlign = 'left';
   return { x: 0, y: 0, w: VIEW_W, h: VIEW_H };
 }

@@ -23,6 +23,7 @@ import {
   type MetaSave, type RunSummary,
 } from './meta/save';
 import { pullHeroes } from './meta/gacha';
+import { addXp } from './meta/level';
 import { drawShellBackdrop, drawToast, showToast, type Hit } from './ui/widgets';
 import { drawTitle } from './screens/title';
 import { drawHub } from './screens/hub';
@@ -81,7 +82,7 @@ function emitFx(): void {
 function startRun(): void {
   save.runs += 1;
   persist();
-  run = newRun({ party: partyFromOrder(save.partyOrder), extraMods: starBonusMods(save) });
+  run = newRun({ party: partyFromOrder(save.partyOrder, save.levels), extraMods: starBonusMods(save) });
   state = null;
   endSummary = null;
   fx.reset();
@@ -412,6 +413,12 @@ if (import.meta.env.DEV) {
     get gacha() { return gachaView.results ? gachaView.results.length : 0; },
     get hero() { return heroViewId; },
     get hits() { return shellHits.length; },
+    get levels() { return Object.fromEntries(Object.entries(save.levels).map(([k, v]) => [k, v.lv])); },
+    get xp() { return run?.xp ?? 0; },
+    grantXp(n: number) {
+      for (const id of save.partyOrder) addXp(save.levels, id, n);
+      persist();
+    },
     forceLose() { if (state && screen === 'battle') state.result = 'lose'; },
   };
 }
