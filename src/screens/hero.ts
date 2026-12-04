@@ -3,10 +3,11 @@
  * 左右箭头或 ←/→ 循环浏览全部英雄，Esc 返回图鉴。
  */
 import { VIEW_W } from '../ui/stage';
-import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, panel, header, backButton, footer, stars, diamond, chip, type Hit } from '../ui/widgets';
+import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, GREEN, panel, header, backButton, footer, stars, diamond, chip, type Hit } from '../ui/widgets';
 import { PARTY, SKILLS } from '../../config/battle';
 import { COMBO_NAMES, type ComboTag, type SkillConfig } from '../battle/types';
-import { STAR_MAX, type MetaSave } from '../meta/save';
+import { STAR_MAX, heroProgress, type MetaSave } from '../meta/save';
+import { heroLevel, leveledHero } from '../meta/level';
 import { CHAR_ANIMS, CHAR_FRAME, frameAt, type Assets } from '../ui/sprites';
 
 const GEM: Record<ComboTag, string> = {
@@ -14,8 +15,11 @@ const GEM: Record<ComboTag, string> = {
 };
 
 export function drawHeroDetail(ctx: CanvasRenderingContext2D, save: MetaSave, heroId: string, now: number, assets: Assets): Hit[] {
-  const cfg = PARTY[heroId];
-  if (!cfg) return [];
+  const base = PARTY[heroId];
+  if (!base) return [];
+  const cfg = leveledHero(heroId, save.levels);
+  const prog = heroProgress(save, heroId);
+  const gain = heroLevel(save.levels, heroId).gain;
   header(ctx, '英 雄 档 案', save.dust);
   const hits: Hit[] = [backButton(ctx, '图鉴')];
 
@@ -67,10 +71,20 @@ export function drawHeroDetail(ctx: CanvasRenderingContext2D, save: MetaSave, he
   ctx.font = `bold 26px ${SERIF}`;
   ctx.fillStyle = TEXT;
   ctx.fillText(cfg.name, cx, PY + PH + 40);
+
+  // 职业 · 等级（居中混色）
+  const clsStr = cfg.cls;
+  const lvStr = `  Lv.${prog.lv}`;
   ctx.font = `13px ${SERIF}`;
-  ctx.fillStyle = cfg.color;
-  ctx.fillText(cfg.cls, cx, PY + PH + 62);
+  const clsW = ctx.measureText(clsStr).width;
+  const startX = cx - (clsW + ctx.measureText(lvStr).width) / 2;
   ctx.textAlign = 'left';
+  ctx.fillStyle = cfg.color;
+  ctx.fillText(clsStr, startX, PY + PH + 62);
+  ctx.font = `bold 13px ${MONO}`;
+  ctx.fillStyle = GOLD;
+  ctx.fillText(lvStr, startX + clsW, PY + PH + 62);
+  ctx.textAlign = 'center';
 
   // 定位签（居中）
   ctx.font = '11px sans-serif';
@@ -86,20 +100,35 @@ export function drawHeroDetail(ctx: CanvasRenderingContext2D, save: MetaSave, he
     cx, PY + PH + 134,
   );
 
+  // 经验条
+  ctx.font = `10px ${MONO}`;
+  ctx.fillStyle = prog.need === 0 ? GOLD : FAINT;
+  ctx.fillText(prog.need === 0 ? '经 验 · 已 满 级' : `经 验  ${prog.xp} / ${prog.need}`, cx, PY + PH + 152);
+  const barW = 280, barY = PY + PH + 158;
+  ctx.fillStyle = 'rgba(10,13,20,0.9)';
+  ctx.fillRect(cx - barW / 2, barY, barW, 7);
+  ctx.strokeStyle = 'rgba(232,179,75,0.25)';
+  ctx.strokeRect(cx - barW / 2 + 0.5, barY + 0.5, barW - 1, 6);
+  if (prog.need > 0 && prog.xp > 0) {
+    ctx.fillStyle = GOLD;
+    ctx.fillRect(cx - barW / 2 + 1, barY + 1, (barW - 2) * Math.min(1, prog.xp / prog.need), 5);
+  }
+
   // 一句话档案（按宽度折行）
-  ctx.font = `12px ${SERIF}`;
+  ctx.font = `11px ${SERIF}`;
   ctx.fillStyle = DIM;
-  wrapText(ctx, cfg.lore, LX + 28, PY + PH + 162, PW - 20, 20);
+  wrapText(ctx, cfg.lore, LX + 28, PY + PH + 188, PW - 20, 18);
   ctx.textAlign = 'left';
 
   // ── 右栏：属性 + 技能 ──
   const RX = 492, RY = 84, RW = 718, RH = 536;
   panel(ctx, RX, RY, RW, RH, 0.9);
-  const stats: [string, number][] = [
-    ['HP', cfg.hp], ['攻击', cfg.atk], ['魔力', cfg.mag], ['防御', cfg.def], ['魔防', cfg.res], ['速度', cfg.spd],
+  const stats: [string, number, number][] = [
+    ['HP', cfg.hp, gain.hp], ['攻击', cfg.atk, gain.atk], ['魔力', cfg.mag, gain.mag],
+    ['防御', cfg.def, gain.def], ['魔防', cfg.res, gain.res], ['速度', cfg.spd, gain.spd],
   ];
   const cellW = (RW - 40) / stats.length;
-  stats.forEach(([label, v], i) => {
+  stats.forEach(([label, v, g], i) => {
     const x = RX + 20 + i * cellW;
     ctx.textAlign = 'center';
     ctx.font = `11px ${SERIF}`;
@@ -108,6 +137,11 @@ export function drawHeroDetail(ctx: CanvasRenderingContext2D, save: MetaSave, he
     ctx.font = `bold 20px ${MONO}`;
     ctx.fillStyle = TEXT;
     ctx.fillText(`${v}`, x + cellW / 2, RY + 58);
+    if (g > 0) {
+      ctx.font = `9px ${MONO}`;
+      ctx.fillStyle = GREEN;
+      ctx.fillText(`+${g}`, x + cellW / 2, RY + 72);
+    }
     ctx.textAlign = 'left';
     if (i > 0) {
       ctx.strokeStyle = 'rgba(232,179,75,0.10)';
@@ -116,14 +150,13 @@ export function drawHeroDetail(ctx: CanvasRenderingContext2D, save: MetaSave, he
       ctx.stroke();
     }
   });
-
   const divider = (y: number) => {
     ctx.strokeStyle = 'rgba(232,179,75,0.14)';
     ctx.beginPath();
     ctx.moveTo(RX + 24, y); ctx.lineTo(RX + RW - 24, y);
     ctx.stroke();
   };
-  divider(RY + 76);
+  divider(RY + 80);
 
   ctx.font = `bold 14px ${SERIF}`;
   ctx.fillStyle = GOLD;

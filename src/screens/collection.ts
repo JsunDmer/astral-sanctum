@@ -9,6 +9,7 @@ import { COMBO_NAMES, PROFILE_NAMES, type ComboTag } from '../battle/types';
 import { RELICS } from '../../config/relics';
 import { ENEMIES } from '../../config/enemies';
 import { CLASSES, GROWTH_LABELS } from '../../config/classes';
+import { heroLevel, leveledHero } from '../meta/level';
 import { STAR_MAX, type MetaSave } from '../meta/save';
 import { CHAR_ANIMS, CHAR_FRAME, frameAt, type Assets } from '../ui/sprites';
 
@@ -60,7 +61,8 @@ function drawHeroes(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Asset
   const CW = 196, CH = 320, GAP = 14;
   const x0 = (VIEW_W - (ids.length * CW + (ids.length - 1) * GAP)) / 2;
   ids.forEach((id, i) => {
-    const cfg = PARTY[id];
+    const cfg = leveledHero(id, save.levels);
+    const lv = heroLevel(save.levels, id).lv;
     const x = x0 + i * (CW + GAP), y = 150;
     panel(ctx, x, y, CW, CH, 0.9);
     // 立绘
@@ -82,7 +84,7 @@ function drawHeroes(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Asset
     stars(ctx, x + CW / 2, y + 226, save.stars[id] ?? 1, STAR_MAX, 'center', 16);
     ctx.font = `11px ${MONO}`;
     ctx.fillStyle = DIM;
-    ctx.fillText(`HP ${cfg.hp} · 速 ${cfg.spd}`, x + CW / 2, y + 254);
+    ctx.fillText(`Lv ${lv} · HP ${cfg.hp} · 速 ${cfg.spd}`, x + CW / 2, y + 254);
     // 技能列表
     const sk = SKILLS[cfg.skills[0]];
     const sk2 = SKILLS[cfg.skills[1]];

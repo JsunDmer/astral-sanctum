@@ -5,6 +5,7 @@
 import { PARTY } from '../../config/battle';
 import type { CharacterConfig } from '../battle/types';
 import type { RunState } from '../run/run';
+import { addXp, leveledHero, LEVEL_CAP, xpToNext, type LevelMap } from './level';
 
 export interface MetaSave {
   version: 1;
@@ -14,6 +15,7 @@ export interface MetaSave {
   runs: number;                 // 挑战次数
   pulls: number;                // 累计招募次数
   stars: Record<string, number>; // 英雄id -> 星级 1..5
+  levels: LevelMap;             // 英雄id -> 等级/经验/成长
   relicsSeen: string[];
   enemiesSeen: string[];
   partyOrder: string[];         // 前3=前卫，后3=后备
@@ -33,7 +35,7 @@ export function defaultSave(): MetaSave {
   for (const id of defaultOrder()) stars[id] = 1;
   return {
     version: 1, dust: INITIAL_DUST, bestFloor: 0, clears: 0, runs: 0, pulls: 0,
-    stars, relicsSeen: [], enemiesSeen: [], partyOrder: defaultOrder(),
+    stars, levels: {}, relicsSeen: [], enemiesSeen: [], partyOrder: defaultOrder(),
   };
 }
 
@@ -95,13 +97,14 @@ function sanitizeOrder(order: string[] | undefined): string[] {
   return out.slice(0, 6);
 }
 
-/** 编队顺序 → 战斗用party（前3人=前卫slot0-2，后3人=后备slot0-2） */
-export function partyFromOrder(order: string[]): Record<string, CharacterConfig> {
+/** 编队顺序 → 战斗用party（前3人=前卫slot0-2，后3人=后备slot0-2），携带等级成长 */
+export function partyFromOrder(order: string[], levels: LevelMap = {}): Record<string, CharacterConfig> {
   const out: Record<string, CharacterConfig> = {};
   sanitizeOrder(order).forEach((id, i) => {
     const base = PARTY[id];
     if (!base) return;
-    out[id] = { ...base, slot: (i % 3) as 0 | 1 | 2, front: i < 3 };
+    const leveled = leveledHero(id, levels);
+    out[id] = { ...leveled, slot: (i % 3) as 0 | 1 | 2, front: i < 3 };
   });
   return out;
 }
@@ -118,10 +121,16 @@ export function runPayout(run: RunState): number {
   return run.stats.fights * 2 + run.stats.eliteWins * 3 + (run.phase === 'won' ? 20 : 0);
 }
 
-export interface RunSummary { dustGained: number; newBest: boolean; won: boolean }
+export interface RunSummary {
+  dustGained: number;
+  newBest: boolean;
+  won: boolean;
+  xpGained: number;       // 本轮战斗累计经验（每名英雄各得一份）
+  levelsGained: number;   // 全队合计升级次数
+}
 
-/** Run结束入档：星尘、最佳层、登顶数、遗物图鉴 */
-export function finishRun(save: MetaSave, run: RunState): RunSummary {
+/** Run结束入档：星尘、最佳层、登顶数、遗物图鉴、英雄经验 */
+export function finishRun(save: MetaSave, run: RunState, rng: () => number = Math.random): RunSummary {
   const dustGained = runPayout(run);
   const won = run.phase === 'won';
   save.dust += dustGained;
@@ -131,5 +140,17 @@ export function finishRun(save: MetaSave, run: RunState): RunSummary {
   for (const id of run.relics) {
     if (!save.relicsSeen.includes(id)) save.relicsSeen.push(id);
   }
-  return { dustGained, newBest, won };
+  const xpGained = run.xp;
+  let levelsGained = 0;
+  for (const id of Object.keys(run.party)) {
+    levelsGained += addXp(save.levels, id, xpGained, rng);
+  }
+  return { dustGained, newBest, won, xpGained, levelsGained };
+}
+
+/** 英雄当前等级/经验展示数据（满级时xpToNext返回0） */
+export function heroProgress(save: MetaSave, id: string): { lv: number; xp: number; need: number } {
+  const st = save.levels[id];
+  const lv = st?.lv ?? 1;
+  return { lv, xp: st?.xp ?? 0, need: lv >= LEVEL_CAP ? 0 : xpToNext(lv) };
 }
