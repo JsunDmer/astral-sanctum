@@ -4,6 +4,7 @@
  * 数值来源：docs/game-design-complete.md 第二章战斗示例 + 第五章技能示例。
  */
 import type { CharacterConfig, SkillConfig } from '../src/battle/types';
+import { TRANSFER_SKILLS } from './transfers';
 
 /** ATB与战斗规则常量 */
 export const RULES = {
@@ -98,8 +99,9 @@ export const PARTY: Record<string, CharacterConfig> = {
   },
 };
 
-/** 技能表：段位标签只有 倒地/挑飞/落地，破防靠任意攻击累积（设计文档2.2.2） */
+/** 技能表：段位标签只有 倒地/挑飞/落地，破防靠任意攻击累积（设计文档2.2.2）；含转职标志技 */
 export const SKILLS: Record<string, SkillConfig> = {
+  ...TRANSFER_SKILLS,
   // 剑士（剑圣）
   armorBreak: { id: 'armorBreak', name: '碎甲击', kind: 'phys', power: 1.2, tag: 'none', comboPower: 0, cdTicks: 0, delay: 0, desc: '重击，大量累积破防值' },
   galeSlash: { id: 'galeSlash', name: '疾风斩', kind: 'phys', power: 1.8, tag: 'none', comboPower: 0, cdTicks: 0, delay: -100, desc: '高伤，对破防目标+30%', bonusVsState: 'break', bonusPct: 0.3 },

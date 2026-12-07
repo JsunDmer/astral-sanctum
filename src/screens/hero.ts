@@ -2,22 +2,24 @@
  * 英雄档案详情：从图鉴点入，展示立绘/属性/星级加成/三技能/入场技与一句话档案。
  * 左右箭头或 ←/→ 循环浏览全部英雄，Esc 返回图鉴。
  */
-import { VIEW_W } from '../ui/stage';
-import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, GREEN, panel, header, backButton, footer, stars, diamond, chip, type Hit } from '../ui/widgets';
+import { VIEW_W, VIEW_H } from '../ui/stage';
+import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, GREEN, panel, header, backButton, button, footer, stars, diamond, chip, type Hit } from '../ui/widgets';
 import { PARTY, SKILLS } from '../../config/battle';
 import { COMBO_NAMES, type ComboTag, type SkillConfig } from '../battle/types';
 import { STAR_MAX, heroProgress, type MetaSave } from '../meta/save';
-import { heroLevel, leveledHero } from '../meta/level';
+import { availableTransfers, heroLevel, leveledHero } from '../meta/level';
+import { transfersOf } from '../../config/transfers';
+import { GROWTH_LABELS } from '../../config/classes';
 import { CHAR_ANIMS, CHAR_FRAME, frameAt, type Assets } from '../ui/sprites';
 
 const GEM: Record<ComboTag, string> = {
   none: '#3a4050', break: '#ff6b5e', topple: '#e8b34b', launch: '#3fd8c2', smash: '#b48aff',
 };
 
-export function drawHeroDetail(ctx: CanvasRenderingContext2D, save: MetaSave, heroId: string, now: number, assets: Assets): Hit[] {
+export function drawHeroDetail(ctx: CanvasRenderingContext2D, save: MetaSave, heroId: string, now: number, assets: Assets, transferOpen = false): Hit[] {
   const base = PARTY[heroId];
   if (!base) return [];
-  const cfg = leveledHero(heroId, save.levels);
+  const cfg = leveledHero(heroId, save.levels, save.classes[heroId]);
   const prog = heroProgress(save, heroId);
   const gain = heroLevel(save.levels, heroId).gain;
   header(ctx, '英 雄 档 案', save.dust);
@@ -208,7 +210,130 @@ export function drawHeroDetail(ctx: CanvasRenderingContext2D, save: MetaSave, he
   if (entry.healPct) em.push(`回复 ${Math.round(entry.healPct * 100)}%（全队）`);
   ctx.fillText(em.join(' · '), eX, ey + 22);
 
+  // 转职入口（Lv20 未转职时，右对齐）
+  if (availableTransfers(save.levels, save.classes, heroId).length > 0) {
+    const bx = RX + RW - 194, by = RY + RH - 58;
+    button(ctx, bx, by, 170, 42, '转 职', null, { primary: true });
+    ctx.font = `11px ${SERIF}`;
+    ctx.fillStyle = DIM;
+    ctx.textAlign = 'right';
+    ctx.fillText('Lv20 · 二选一', bx - 14, by + 26);
+    ctx.textAlign = 'left';
+    hits.push({ x: bx, y: by, w: 170, h: 42, id: 'transfer' });
+  } else if (save.classes[heroId]) {
+    ctx.font = `11px ${SERIF}`;
+    ctx.fillStyle = GOLD;
+    ctx.textAlign = 'right';
+    ctx.fillText(`已转职 · ${save.classes[heroId]}`, RX + RW - 24, RY + RH - 28);
+    ctx.textAlign = 'left';
+  }
+
   footer(ctx, '←/→ 切换英雄 · Esc 返回图鉴');
+  if (transferOpen) return drawTransferOverlay(ctx, save, heroId, now);
+  return hits;
+}
+
+/** 转职抉择覆盖层：两条分支卡，点击确认（不可更改） */
+function drawTransferOverlay(ctx: CanvasRenderingContext2D, save: MetaSave, heroId: string, now: number): Hit[] {
+  const opts = transfersOf(heroId);
+  const hits: Hit[] = [];
+  ctx.fillStyle = 'rgba(5,7,12,0.9)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.textAlign = 'center';
+  ctx.font = `bold 30px ${SERIF}`;
+  ctx.fillStyle = GOLD;
+  ctx.fillText('转 职 抉 择', VIEW_W / 2, 112);
+  ctx.font = `13px ${SERIF}`;
+  ctx.fillStyle = DIM;
+  ctx.fillText('Lv20 达成 · 选择一条职业路线（不可更改）', VIEW_W / 2, 142);
+
+  const W = 470, H = 356, GAP = 30;
+  const x0 = (VIEW_W - (opts.length * W + (opts.length - 1) * GAP)) / 2;
+  const y = 176;
+  opts.forEach((opt, i) => {
+    const x = x0 + i * (W + GAP);
+    panel(ctx, x, y, W, H, 0.96);
+    hits.push({ x, y, w: W, h: H, id: `tclass:${opt.id}` });
+
+    ctx.textAlign = 'center';
+    ctx.font = `bold 23px ${SERIF}`;
+    ctx.fillStyle = TEXT;
+    ctx.fillText(opt.name, x + W / 2, y + 42);
+
+    // 路线/定位签（居中）
+    ctx.font = '11px sans-serif';
+    const w1 = ctx.measureText(opt.line).width + 12;
+    const w2 = ctx.measureText(opt.role).width + 12;
+    let cx = x + W / 2 - (w1 + w2 + 8) / 2;
+    cx += chip(ctx, cx, y + 56, opt.line, '#c9a06a') + 8;
+    chip(ctx, cx, y + 56, opt.role, GOLD);
+
+    ctx.font = `12px ${SERIF}`;
+    ctx.fillStyle = DIM;
+    ctx.fillText(opt.desc, x + W / 2, y + 102);
+
+    // 成长星点
+    const cellW = (W - 48) / 6;
+    opt.growth.forEach((g, gi) => {
+      const gx = x + 24 + gi * cellW;
+      ctx.textAlign = 'center';
+      ctx.font = `10px ${SERIF}`;
+      ctx.fillStyle = FAINT;
+      ctx.fillText(GROWTH_LABELS[gi], gx + cellW / 2, y + 126);
+      const dotW = 6, gap = 2, total = 5 * dotW + 4 * gap;
+      for (let d = 0; d < 5; d++) {
+        ctx.fillStyle = d < g ? GOLD : '#242833';
+        ctx.fillRect(gx + (cellW - total) / 2 + d * (dotW + gap), y + 134, dotW, 6);
+      }
+      ctx.textAlign = 'left';
+    });
+
+    // 属性重分配
+    const MOD_LABELS: [keyof typeof opt.mods, string][] = [
+      ['atkPct', '攻'], ['magPct', '魔'], ['spdPct', '速'], ['hpPct', '体'], ['defPct', '防'], ['resPct', '抗'],
+    ];
+    const modStr = MOD_LABELS
+      .filter(([k]) => opt.mods[k])
+      .map(([k, label]) => `${label}${(opt.mods[k] ?? 0) > 0 ? '+' : ''}${Math.round((opt.mods[k] ?? 0) * 100)}%`)
+      .join('  ');
+    ctx.textAlign = 'center';
+    ctx.font = `11px ${MONO}`;
+    ctx.fillStyle = '#8a8f9c';
+    ctx.fillText(`属性重分配  ${modStr}`, x + W / 2, y + 166);
+
+    ctx.strokeStyle = 'rgba(232,179,75,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(x + 24, y + 184); ctx.lineTo(x + W - 24, y + 184);
+    ctx.stroke();
+
+    // 标志技
+    const sig = SKILLS[opt.signature];
+    ctx.textAlign = 'left';
+    ctx.font = `bold 12px ${SERIF}`;
+    ctx.fillStyle = GOLD;
+    ctx.fillText('标 志 技', x + 24, y + 210);
+    diamond(ctx, x + W - 130, y + 214, 6, sig.tag !== 'none' ? GEM[sig.tag] : '#3a4050', sig.tag !== 'none');
+    ctx.font = `bold 15px ${SERIF}`;
+    ctx.fillStyle = TEXT;
+    ctx.fillText(sig.name, x + W - 116, y + 220);
+    ctx.font = `12px ${SERIF}`;
+    ctx.fillStyle = DIM;
+    ctx.fillText(sig.desc, x + 24, y + 240);
+    ctx.font = `11px ${MONO}`;
+    ctx.fillStyle = FAINT;
+    ctx.fillText(skillMeta(sig), x + 24, y + 262);
+
+    const pulse = 0.45 + 0.3 * Math.sin(now * 3 + i);
+    ctx.textAlign = 'center';
+    ctx.font = `12px ${SERIF}`;
+    ctx.fillStyle = `rgba(232,179,75,${pulse})`;
+    ctx.fillText('点击选择此路线', x + W / 2, y + H - 20);
+    ctx.textAlign = 'left';
+  });
+
+  button(ctx, VIEW_W / 2 - 80, 566, 160, 40, '取 消', null);
+  hits.push({ x: VIEW_W / 2 - 80, y: 566, w: 160, h: 40, id: 'tclose' });
+  footer(ctx, 'Esc 取消 · 转职不可更改');
   return hits;
 }
 

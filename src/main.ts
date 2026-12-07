@@ -24,6 +24,7 @@ import {
 } from './meta/save';
 import { pullHeroes } from './meta/gacha';
 import { addXp } from './meta/level';
+import { doTransfer } from './meta/transfer';
 import { drawShellBackdrop, drawToast, showToast, type Hit } from './ui/widgets';
 import { drawTitle } from './screens/title';
 import { drawHub } from './screens/hub';
@@ -55,6 +56,7 @@ let buttons: Button[] = [];
 let shellHits: Hit[] = [];
 let selectedHero: string | null = null;
 let heroViewId: string | null = null;
+let transferOpen = false;
 let colTab: CollectionTab = 'heroes';
 let gachaView: GachaView = emptyGachaView();
 
@@ -82,7 +84,7 @@ function emitFx(): void {
 function startRun(): void {
   save.runs += 1;
   persist();
-  run = newRun({ party: partyFromOrder(save.partyOrder, save.levels), extraMods: starBonusMods(save) });
+  run = newRun({ party: partyFromOrder(save.partyOrder, save.levels, save.classes), extraMods: starBonusMods(save) });
   state = null;
   endSummary = null;
   fx.reset();
@@ -204,7 +206,10 @@ window.addEventListener('keydown', ev => {
   if (k === 'escape') {
     if (screen === 'hub') screen = 'title';
     else if (screen === 'party' || screen === 'collection') screen = 'hub';
-    else if (screen === 'hero') screen = 'collection';
+    else if (screen === 'hero') {
+      if (transferOpen) transferOpen = false;
+      else screen = 'collection';
+    }
     else if (screen === 'gacha') {
       if (gachaView.results) gachaView = emptyGachaView();
       else screen = 'hub';
@@ -239,8 +244,10 @@ window.addEventListener('keydown', ev => {
     return;
   }
   if (screen === 'hero') {
-    if (k === 'arrowleft') cycleHero(-1);
-    else if (k === 'arrowright') cycleHero(1);
+    if (!transferOpen) {
+      if (k === 'arrowleft') cycleHero(-1);
+      else if (k === 'arrowright') cycleHero(1);
+    }
     return;
   }
   if (screen === 'party' && selectedHero) {
@@ -295,6 +302,7 @@ function cycleHero(dir: number): void {
   const ids = Object.keys(PARTY);
   const i = ids.indexOf(heroViewId);
   heroViewId = ids[(i + dir + ids.length) % ids.length];
+  transferOpen = false;
 }
 
 function handleShellHit(id: string): void {
@@ -303,7 +311,10 @@ function handleShellHit(id: string): void {
   if (id === 'closeHelp') { helpOpen = false; return; }
   if (id === 'back') {
     if (screen === 'hub') screen = 'title';
-    else if (screen === 'hero') screen = 'collection';
+    else if (screen === 'hero') {
+      if (transferOpen) transferOpen = false;
+      else screen = 'collection';
+    }
     else if (screen === 'gacha' && gachaView.results) gachaView = emptyGachaView();
     else if (screen !== 'map') screen = 'hub';
     return;
@@ -315,7 +326,19 @@ function handleShellHit(id: string): void {
   if (id === 'nav:collection') { screen = 'collection'; return; }
   if (id === 'nav:gacha') { gachaView = emptyGachaView(); screen = 'gacha'; return; }
 
-  if (id.startsWith('heroinfo:')) { heroViewId = id.slice(9); screen = 'hero'; return; }
+  if (id.startsWith('heroinfo:')) { heroViewId = id.slice(9); transferOpen = false; screen = 'hero'; return; }
+  if (id === 'transfer') { transferOpen = true; return; }
+  if (id === 'tclose') { transferOpen = false; return; }
+  if (id.startsWith('tclass:')) {
+    if (!heroViewId) return;
+    const tid = id.slice(7);
+    if (doTransfer(save, heroViewId, tid)) {
+      persist();
+      transferOpen = false;
+      showToast(`${PARTY[heroViewId].name} 转职为「${tid}」`, nowSec());
+    }
+    return;
+  }
 
   if (id.startsWith('hero:')) {
     const hero = id.slice(5);
@@ -378,7 +401,7 @@ function loop(): void {
       else if (screen === 'hub') shellHits = drawHub(ctx, save, now);
       else if (screen === 'party') shellHits = drawParty(ctx, save, assets, now, selectedHero);
       else if (screen === 'collection') shellHits = drawCollection(ctx, save, colTab, now, assets);
-      else if (screen === 'hero' && heroViewId) shellHits = drawHeroDetail(ctx, save, heroViewId, now, assets);
+      else if (screen === 'hero' && heroViewId) shellHits = drawHeroDetail(ctx, save, heroViewId, now, assets, transferOpen);
       else if (screen === 'gacha') shellHits = drawGacha(ctx, save, gachaView, now, assets);
       else if (screen === 'map' && run) shellHits = drawMap(ctx, run, save, now);
     }
@@ -414,9 +437,10 @@ if (import.meta.env.DEV) {
     get hero() { return heroViewId; },
     get hits() { return shellHits.length; },
     get levels() { return Object.fromEntries(Object.entries(save.levels).map(([k, v]) => [k, v.lv])); },
+    get classes() { return { ...save.classes }; },
     get xp() { return run?.xp ?? 0; },
     grantXp(n: number) {
-      for (const id of save.partyOrder) addXp(save.levels, id, n);
+      for (const id of save.partyOrder) addXp(save.levels, id, n, Math.random, save.classes[id]);
       persist();
     },
     forceLose() { if (state && screen === 'battle') state.result = 'lose'; },
