@@ -6,12 +6,14 @@
 import type { BattleState } from './battle/types';
 import {
   newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode, skipReward,
+  buyItem, leaveShop,
   type RunState, type NodeKind,
 } from './run/run';
+import { ITEMS } from '../config/items';
 import { TOWER_TOTAL } from '../config/tower';
 import type { RelicDef } from '../config/relics';
 import { stepBattle } from './battle/engine';
-import { availableActions, doSwitch, playerAttack } from './battle/actions';
+import { availableActions, doSwitch, playerAttack, useItem } from './battle/actions';
 import { render, posOf, VIEW_W, VIEW_H, type Button, type RunHud } from './ui/render';
 import { drawRewardOverlay, drawEndOverlay, type MenuHit } from './ui/menus';
 import { loadAssets, type Assets } from './ui/sprites';
@@ -34,6 +36,7 @@ import { drawCollection, type CollectionTab } from './screens/collection';
 import { drawHeroDetail } from './screens/hero';
 import { drawGacha, emptyGachaView, type GachaView } from './screens/gacha';
 import { drawMap } from './screens/map';
+import { drawShop } from './screens/shop';
 import { PARTY } from '../config/battle';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -41,7 +44,7 @@ canvas.width = VIEW_W;
 canvas.height = VIEW_H;
 const ctx = canvas.getContext('2d')!;
 
-type Screen = 'title' | 'hub' | 'party' | 'collection' | 'hero' | 'gacha' | 'map' | 'battle' | 'reward' | 'end';
+type Screen = 'title' | 'hub' | 'party' | 'collection' | 'hero' | 'gacha' | 'map' | 'shop' | 'battle' | 'reward' | 'end';
 
 let save: MetaSave = defaultSave();
 let screen: Screen = 'title';
@@ -190,6 +193,7 @@ function pickNode(kind: NodeKind): void {
   if (out.relicId && !save.relicsSeen.includes(out.relicId)) save.relicsSeen.push(out.relicId);
   persist();
   if (out.battle) enterBattle();
+  else if (out.shop) screen = 'shop';
   else if (out.message) showToast(out.message, nowSec());
 }
 
@@ -301,6 +305,11 @@ window.addEventListener('keydown', ev => {
   if (screen !== 'battle' || !state?.activeUnitId) return;
   const id = state.activeUnitId;
   if (k === '1' || k === '2' || k === '3') useSkillByKey(Number(k) - 1);
+  else if (k === '4' || k === '5' || k === '6') {
+    const owned = ITEMS.filter(it => (state!.items[it.id] ?? 0) > 0).map(it => it.id);
+    const itemId = owned[Number(k) - 4];
+    if (itemId) act(() => useItem(state!, id, itemId));
+  }
   else if (k === 'a') act(() => playerAttack(state!, id, null));
   else if (k === 's') {
     const ok = availableActions(state, id).some(a => a.type === 'switch');
@@ -329,6 +338,7 @@ canvas.addEventListener('click', ev => {
         const id = state!.activeUnitId!;
         if (b.action === 'basic') act(() => playerAttack(state!, id, null));
         else if (b.action === 'skill') act(() => playerAttack(state!, id, b.skillId!));
+        else if (b.action === 'item') act(() => useItem(state!, id, b.itemId!));
         else act(() => doSwitch(state!, id));
         return;
       }
@@ -363,6 +373,7 @@ function handleShellHit(id: string): void {
       else screen = 'collection';
     }
     else if (screen === 'gacha' && gachaView.results) gachaView = emptyGachaView();
+    else if (screen === 'shop') { if (run) { leaveShop(run); screen = 'map'; } }
     else if (screen !== 'map') screen = 'hub';
     return;
   }
@@ -419,6 +430,23 @@ function handleShellHit(id: string): void {
 
   if (id === 'abandon') { abandonRun('已放弃本轮挑战'); return; }
   if (id.startsWith('node:')) { pickNode(id.slice(5) as NodeKind); return; }
+
+  if (id === 'leave') {
+    if (run && screen === 'shop') { leaveShop(run); screen = 'map'; }
+    return;
+  }
+  if (id.startsWith('buy:')) {
+    if (!run) return;
+    const itemId = id.slice(4);
+    if (buyItem(run, itemId)) {
+      sfx.coin();
+      showToast('已购买，战斗中可直接使用', nowSec());
+    } else {
+      sfx.deny();
+      showToast(run.shopBought.includes(itemId) ? '本店已售罄' : '金币不足', nowSec());
+    }
+    return;
+  }
 }
 
 function loop(): void {
@@ -452,6 +480,7 @@ function loop(): void {
       else if (screen === 'hero' && heroViewId) shellHits = drawHeroDetail(ctx, save, heroViewId, now, assets, transferOpen);
       else if (screen === 'gacha') shellHits = drawGacha(ctx, save, gachaView, now, assets);
       else if (screen === 'map' && run) shellHits = drawMap(ctx, run, save, now);
+      else if (screen === 'shop' && run) shellHits = drawShop(ctx, run, save, now);
     }
   }
   drawToast(ctx, now);
@@ -487,6 +516,10 @@ if (import.meta.env.DEV) {
     get levels() { return Object.fromEntries(Object.entries(save.levels).map(([k, v]) => [k, v.lv])); },
     get classes() { return { ...save.classes }; },
     get xp() { return run?.xp ?? 0; },
+    get gold() { return run?.gold ?? 0; },
+    get nodes() { return run ? [...run.nodes] : []; },
+    giveGold(n: number) { if (run) run.gold += n; },
+    get items() { return run ? { ...run.items } : {}; },
     get muted() { return sfx.muted; },
     grantXp(n: number) {
       for (const id of save.partyOrder) addXp(save.levels, id, n, Math.random, save.classes[id]);

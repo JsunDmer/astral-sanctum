@@ -11,11 +11,11 @@ import type { NodeKind, RunState } from '../run/run';
 import type { MetaSave } from '../meta/save';
 
 const NODE_ACCENT: Record<NodeKind, string> = {
-  fight: GOLD, elite: RED, rest: GREEN, treasure: PURPLE, boss: RED,
+  fight: GOLD, elite: RED, rest: GREEN, treasure: PURPLE, shop: '#e0a44e', boss: RED,
 };
 
 const NODE_TITLE: Record<NodeKind, string> = {
-  fight: '战 斗', elite: '精 英 战', rest: '休 整', treasure: '宝 箱', boss: '塔 顶 决 战',
+  fight: '战 斗', elite: '精 英 战', rest: '休 整', treasure: '宝 箱', shop: '商 店', boss: '塔 顶 决 战',
 };
 
 export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, save: MetaSave, now: number): Hit[] {
@@ -160,6 +160,11 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, save: Meta
     ctx.fillText(`${hp}/${max}`, x, sy + 84);
   });
 
+  // 金币
+  ctx.font = `12px ${SERIF}`;
+  ctx.fillStyle = DIM;
+  ctx.fillText(`金币 ${run.gold}`, sx + 18, sy + sh - 20);
+
   // 遗物清单
   const rx = sx + sw - 178;
   ctx.font = `12px ${SERIF}`;
@@ -195,6 +200,8 @@ function nodeLines(run: RunState, kind: NodeKind): string[] {
       return ['篝火营地', '全员回复 25% HP', '无战斗 · 直接前进', '休养生息'];
     case 'treasure':
       return ['遗迹宝箱', '随机获得一件遗物', '无战斗 · 直接前进', '可能开出核心遗物'];
+    case 'shop':
+      return ['补给商人', '用金币购买战斗道具', '无战斗 · 直接前进', `持有金币 ${run.gold}`];
     case 'boss':
       return [`${fightName}`, '最终试炼 · 击破即登顶', '登顶额外 +20 星尘', '最后一战'];
   }
@@ -244,6 +251,12 @@ function drawNodeIcon(ctx: CanvasRenderingContext2D, kind: NodeKind, x: number, 
     ctx.quadraticCurveTo(0, -30, 22, -6);
     ctx.stroke();
     ctx.fillRect(-4, 4, 8, 10);
+  } else if (kind === 'shop') {
+    // 钱袋
+    ctx.beginPath(); ctx.arc(0, 4, 20, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-10, -14); ctx.quadraticCurveTo(0, -30, 10, -14); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 4, 7, 0, Math.PI * 2); ctx.fill();
   } else {
     // 王冠（决战）
     ctx.beginPath();

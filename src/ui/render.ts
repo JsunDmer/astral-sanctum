@@ -4,6 +4,7 @@
  * 逻辑层零依赖：只读BattleState，动画由FxLayer真实时间驱动。
  */
 import { RULES, SKILLS, COMBO } from '../../config/battle';
+import { ITEMS } from '../../config/items';
 import { COMBO_NAMES, PROFILE_NAMES, type BattleState, type ComboTag, type Unit } from '../battle/types';
 import { ticksToReady } from '../battle/atb';
 import { availableActions } from '../battle/actions';
@@ -16,7 +17,7 @@ import { SceneLayers, Dust, drawCandleLight, drawVignette } from './scene';
 
 export { VIEW_W, VIEW_H, posOf };
 
-export interface Button { x: number; y: number; w: number; h: number; label: string; sub: string; action: 'basic' | 'skill' | 'switch'; skillId?: string; enabled: boolean; highlight: boolean }
+export interface Button { x: number; y: number; w: number; h: number; label: string; sub: string; action: 'basic' | 'skill' | 'switch' | 'item'; skillId?: string; itemId?: string; enabled: boolean; highlight: boolean }
 
 /** 段位宝石色（设计规范4.1） */
 const GEM: Record<ComboTag, string> = {
@@ -599,6 +600,33 @@ function drawCommandBar(ctx: CanvasRenderingContext2D, s: BattleState, now: numb
     }
     x += 170;
   }
+
+  // 道具条（右下，仅显示持有；快捷键 4/5/6）
+  const owned = ITEMS.filter(it => (s.items[it.id] ?? 0) > 0);
+  owned.forEach((it, i) => {
+    const bw = 144, bh = 34;
+    const bx = VIEW_W - bw - 12;
+    const by = VIEW_H - 184 + i * 40;
+    buttons.push({ x: bx, y: by, w: bw, h: bh, label: it.name, sub: '', action: 'item', itemId: it.id, enabled: true, highlight: false });
+    ctx.fillStyle = 'rgba(20,23,32,0.92)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = 'rgba(224,164,78,0.5)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+    ctx.fillStyle = '#e0a44e';
+    ctx.fillRect(bx + 6, by + 6, 22, 22);
+    ctx.font = `bold 14px ${SERIF}`;
+    ctx.fillStyle = '#10131c';
+    ctx.textAlign = 'center';
+    ctx.fillText(it.glyph, bx + 17, by + 22);
+    ctx.textAlign = 'left';
+    ctx.font = `bold 12px ${SERIF}`;
+    ctx.fillStyle = '#d8d4c8';
+    ctx.fillText(it.name, bx + 36, by + 16);
+    ctx.font = `10px ${MONO}`;
+    ctx.fillStyle = '#8a8f9c';
+    ctx.fillText(`×${s.items[it.id]}  [${4 + i}]`, bx + 36, by + 29);
+  });
   return buttons;
 }
 
