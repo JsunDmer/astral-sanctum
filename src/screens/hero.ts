@@ -5,7 +5,9 @@
 import { VIEW_W, VIEW_H } from '../ui/stage';
 import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, GREEN, panel, header, backButton, button, footer, stars, diamond, chip, type Hit } from '../ui/widgets';
 import { PARTY, SKILLS } from '../../config/battle';
-import { COMBO_NAMES, type ComboTag, type SkillConfig } from '../battle/types';
+import { COMBO_NAMES, RARITY_NAMES, RARITY_COLORS, type ComboTag, type SkillConfig } from '../battle/types';
+import { traitsOf } from '../battle/traits';
+import { TRAIT_TIER_COLORS, TRAIT_TIER_NAMES } from '../../config/traits';
 import { STAR_MAX, heroProgress, type MetaSave } from '../meta/save';
 import { availableTransfers, heroLevel, leveledHero } from '../meta/level';
 import { transfersOf } from '../../config/transfers';
@@ -74,18 +76,27 @@ export function drawHeroDetail(ctx: CanvasRenderingContext2D, save: MetaSave, he
   ctx.fillStyle = TEXT;
   ctx.fillText(cfg.name, cx, PY + PH + 40);
 
-  // 职业 · 等级（居中混色）
+  // 职业 · 稀有度 · 等级（居中混色）
   const clsStr = cfg.cls;
   const lvStr = `  Lv.${prog.lv}`;
+  const rarStr = `  ${RARITY_NAMES[cfg.rarity]}`;
   ctx.font = `13px ${SERIF}`;
   const clsW = ctx.measureText(clsStr).width;
-  const startX = cx - (clsW + ctx.measureText(lvStr).width) / 2;
+  ctx.font = `bold 13px ${MONO}`;
+  const lvW = ctx.measureText(lvStr).width;
+  ctx.font = `bold 12px ${SERIF}`;
+  const rarW = ctx.measureText(rarStr).width;
+  const startX = cx - (clsW + lvW + rarW) / 2;
   ctx.textAlign = 'left';
+  ctx.font = `13px ${SERIF}`;
   ctx.fillStyle = cfg.color;
   ctx.fillText(clsStr, startX, PY + PH + 62);
   ctx.font = `bold 13px ${MONO}`;
   ctx.fillStyle = GOLD;
   ctx.fillText(lvStr, startX + clsW, PY + PH + 62);
+  ctx.font = `bold 12px ${SERIF}`;
+  ctx.fillStyle = RARITY_COLORS[cfg.rarity];
+  ctx.fillText(rarStr, startX + clsW + lvW, PY + PH + 62);
   ctx.textAlign = 'center';
 
   // 定位签（居中）
@@ -160,42 +171,63 @@ export function drawHeroDetail(ctx: CanvasRenderingContext2D, save: MetaSave, he
   };
   divider(RY + 80);
 
+  // 特性
   ctx.font = `bold 14px ${SERIF}`;
   ctx.fillStyle = GOLD;
-  ctx.fillText('技 能', RX + 24, RY + 104);
+  ctx.fillText('特 性', RX + 24, RY + 106);
   ctx.font = `11px ${SERIF}`;
   ctx.fillStyle = FAINT;
-  ctx.fillText('行动后槽值：负数=下次行动更晚', RX + 84, RY + 104);
+  ctx.fillText(`${RARITY_NAMES[cfg.rarity]}英雄 · ${cfg.traits.length} 项被动`, RX + 84, RY + 106);
+  traitsOf(cfg).forEach((t, i) => {
+    const ty = RY + 122 + i * 34;
+    diamond(ctx, RX + 38, ty + 10, 6, TRAIT_TIER_COLORS[t.tier], t.tier === 'legend');
+    ctx.font = `bold 14px ${SERIF}`;
+    ctx.fillStyle = TEXT;
+    ctx.fillText(t.name, RX + 58, ty + 15);
+    const nw2 = ctx.measureText(t.name).width;
+    chip(ctx, RX + 58 + nw2 + 8, ty + 2, TRAIT_TIER_NAMES[t.tier], TRAIT_TIER_COLORS[t.tier]);
+    ctx.font = `11px ${SERIF}`;
+    ctx.fillStyle = DIM;
+    ctx.fillText(t.desc, RX + 310, ty + 15);
+  });
+  divider(RY + 186);
+
+  ctx.font = `bold 14px ${SERIF}`;
+  ctx.fillStyle = GOLD;
+  ctx.fillText('技 能', RX + 24, RY + 210);
+  ctx.font = `11px ${SERIF}`;
+  ctx.fillStyle = FAINT;
+  ctx.fillText('行动后槽值：负数=下次行动更晚', RX + 84, RY + 210);
 
   const row = (sk: SkillConfig, y: number) => {
     const lit = sk.tag !== 'none';
-    diamond(ctx, RX + 38, y + 14, 7, GEM[sk.tag], lit && Math.sin(now * 2.4 + y) > 0.2);
+    diamond(ctx, RX + 38, y + 13, 7, GEM[sk.tag], lit && Math.sin(now * 2.4 + y) > 0.2);
     ctx.font = `bold 16px ${SERIF}`;
     ctx.fillStyle = TEXT;
-    ctx.fillText(sk.name, RX + 58, y + 20);
+    ctx.fillText(sk.name, RX + 58, y + 18);
     let cx2 = RX + 58 + ctx.measureText(sk.name).width + 10;
-    if (lit) cx2 += chip(ctx, cx2, y + 6, COMBO_NAMES[sk.tag], GEM[sk.tag]) + 6;
-    if (sk.bonusVsState) chip(ctx, cx2, y + 6, `克${COMBO_NAMES[sk.bonusVsState]}`, '#c9a06a');
+    if (lit) cx2 += chip(ctx, cx2, y + 4, COMBO_NAMES[sk.tag], GEM[sk.tag]) + 6;
+    if (sk.bonusVsState) chip(ctx, cx2, y + 4, `克${COMBO_NAMES[sk.bonusVsState]}`, '#c9a06a');
     ctx.font = `12px ${SERIF}`;
     ctx.fillStyle = DIM;
-    ctx.fillText(sk.desc, RX + 58, y + 44);
+    ctx.fillText(sk.desc, RX + 58, y + 40);
     ctx.font = `11px ${MONO}`;
     ctx.fillStyle = FAINT;
-    ctx.fillText(skillMeta(sk), RX + 58, y + 66);
+    ctx.fillText(skillMeta(sk), RX + 58, y + 61);
   };
 
-  cfg.skills.forEach((sid, i) => row(SKILLS[sid], RY + 122 + i * 96));
-  divider(RY + 410);
+  cfg.skills.forEach((sid, i) => row(SKILLS[sid], RY + 228 + i * 82));
+  divider(RY + 470);
 
   // 入场技
   const entry = cfg.entry;
   ctx.font = `bold 14px ${SERIF}`;
   ctx.fillStyle = GOLD;
-  ctx.fillText('入 场 技', RX + 24, RY + 438);
+  ctx.fillText('入 场 技', RX + 24, RY + 492);
   ctx.font = `11px ${SERIF}`;
   ctx.fillStyle = FAINT;
-  ctx.fillText('切换入场时自动释放', RX + 96, RY + 438);
-  const ey = RY + 452;
+  ctx.fillText('切换入场时自动释放', RX + 96, RY + 492);
+  const ey = RY + 504;
   diamond(ctx, RX + 38, ey + 16, 7, GEM[entry.tag], entry.tag !== 'none');
   ctx.font = `bold 15px ${SERIF}`;
   ctx.fillStyle = TEXT;

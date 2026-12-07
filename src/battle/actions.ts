@@ -6,6 +6,7 @@ import { RULES, SKILLS } from '../../config/battle';
 import type { Action, BattleState, ComboTag, SkillConfig, Unit } from './types';
 import { addLog, benchOf, checkResult, effAtk, unitById } from './state';
 import { addBreakPower, bossDamageTakenMul, bossEffectiveDef, smashMulOf, tryComboAdvance } from './combo';
+import { traitSum } from './traits';
 
 /** 当前行动者可选的指令（冷却/切换CD过滤后），供UI渲染按钮 */
 export function availableActions(s: BattleState, unitId: string): Action[] {
@@ -39,9 +40,16 @@ export function playerAttack(s: BattleState, unitId: string, skillId: string | n
     const tag: ComboTag = skill ? skill.tag : 'none';
     const isMagic = skill?.kind === 'magic';
     const atkStat = isMagic ? u.cfg.mag : effAtk(u, s.tick);
-    const defense = isMagic ? s.boss.cfg.res : bossEffectiveDef(s);
+    // 特性：破甲专精无视部分物理防御
+    const pierce = isMagic ? 0 : traitSum(u.cfg, 'physDefPierce');
+    const defense = (isMagic ? s.boss.cfg.res : bossEffectiveDef(s)) * (1 - pierce);
     let dmg = atkStat * power * (100 / (100 + defense));
     dmg *= bossDamageTakenMul(s);
+    // 特性：元素精通 / 背刺大师（对更慢的敌人）/ 弱点洞察（对残血敌人）
+    if (isMagic) dmg *= 1 + traitSum(u.cfg, 'magicDmgPct');
+    const bossSpd = s.boss.cfg.spd * s.boss.spdMul;
+    if (bossSpd < u.cfg.spd) dmg *= 1 + traitSum(u.cfg, 'bonusVsSlower');
+    if (s.boss.hp / s.boss.maxHp < 0.3) dmg *= 1 + traitSum(u.cfg, 'bonusVsLowHp');
     if (skill?.bonusVsState && s.boss.comboState === skill.bonusVsState) {
       dmg *= 1 + (skill.bonusPct ?? 0);
     }
@@ -51,6 +59,13 @@ export function playerAttack(s: BattleState, unitId: string, skillId: string | n
     if (smashing) dmg *= smashMul;
     s.boss.hp = Math.max(0, s.boss.hp - dmg);
     addLog(s, `${u.cfg.name} 使用 ${skill ? skill.name : '普攻'}，造成 ${Math.round(dmg)} 伤害${smashing ? `（×${smashMul}落地追击！）` : ''}`, 'player');
+    // 特性：生命汲取（伤害的10%回复自身）
+    const steal = traitSum(u.cfg, 'lifeStealPct');
+    if (steal > 0 && u.hp < u.maxHp) {
+      const heal = dmg * steal;
+      u.hp = Math.min(u.maxHp, u.hp + heal);
+      addLog(s, `${u.cfg.name} 汲取了 ${Math.round(heal)} 点生命`, 'player');
+    }
     addBreakPower(s, power);
     tryComboAdvance(s, tag, comboPower);
   }

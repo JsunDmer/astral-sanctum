@@ -6,8 +6,13 @@ import { ENEMIES } from '../config/enemies';
 
 const BOSS = ENEMIES.ironGuard;
 
+/** 特性会改写伤害/速度，纯公式类断言用无特性阵容 */
+const PLAIN = Object.fromEntries(
+  Object.entries(PARTY).map(([k, v]) => [k, { ...v, traits: [] as string[] }]),
+);
+
 function battle() {
-  const s = createBattle(PARTY, BOSS);
+  const s = createBattle(PLAIN, BOSS);
   s.activeUnitId = 'swordsman';
   unitById(s, 'swordsman').gauge = RULES.gaugeMax;
   return s;

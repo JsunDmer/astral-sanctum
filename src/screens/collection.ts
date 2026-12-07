@@ -5,7 +5,7 @@
 import { VIEW_W } from '../ui/stage';
 import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, CYAN, RED, PURPLE, panel, header, backButton, footer, stars, diamond, chip, type Hit } from '../ui/widgets';
 import { PARTY, SKILLS } from '../../config/battle';
-import { COMBO_NAMES, PROFILE_NAMES, type ComboTag } from '../battle/types';
+import { COMBO_NAMES, PROFILE_NAMES, RARITY_NAMES, RARITY_COLORS, type ComboTag } from '../battle/types';
 import { RELICS } from '../../config/relics';
 import { ENEMIES } from '../../config/enemies';
 import { CLASSES, GROWTH_LABELS } from '../../config/classes';
@@ -78,9 +78,17 @@ function drawHeroes(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Asset
     ctx.font = `bold 16px ${SERIF}`;
     ctx.fillStyle = TEXT;
     ctx.fillText(cfg.name, x + CW / 2, y + 176);
+    const clsStr = cfg.cls;
+    const rarStr = ` · ${RARITY_NAMES[cfg.rarity]}`;
     ctx.font = `12px ${SERIF}`;
+    const cw2 = ctx.measureText(clsStr).width;
+    const rw2 = ctx.measureText(rarStr).width;
+    ctx.textAlign = 'left';
     ctx.fillStyle = cfg.color;
-    ctx.fillText(cfg.cls, x + CW / 2, y + 198);
+    ctx.fillText(clsStr, x + CW / 2 - (cw2 + rw2) / 2, y + 198);
+    ctx.fillStyle = RARITY_COLORS[cfg.rarity];
+    ctx.fillText(rarStr, x + CW / 2 - (cw2 + rw2) / 2 + cw2, y + 198);
+    ctx.textAlign = 'center';
     stars(ctx, x + CW / 2, y + 226, save.stars[id] ?? 1, STAR_MAX, 'center', 16);
     ctx.font = `11px ${MONO}`;
     ctx.fillStyle = DIM;

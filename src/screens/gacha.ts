@@ -5,6 +5,7 @@ import { VIEW_W, VIEW_H } from '../ui/stage';
 import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, PURPLE, CYAN, panel, header, backButton, button, footer, stars, diamond, type Hit } from '../ui/widgets';
 import { PARTY } from '../../config/battle';
 import { GACHA, type PullResult } from '../meta/gacha';
+import { RARITY_NAMES, RARITY_COLORS } from '../battle/types';
 import { STAR_MAX, type MetaSave } from '../meta/save';
 import { CHAR_ANIMS, CHAR_FRAME, frameAt, type Assets } from '../ui/sprites';
 
@@ -60,7 +61,7 @@ export function drawGacha(ctx: CanvasRenderingContext2D, save: MetaSave, view: G
   ctx.fillStyle = FAINT;
   ctx.textAlign = 'center';
   ctx.fillText(
-    `概率均等 · 每星全队 HP+1.5% 攻+1% · 满 5★ 重复返还 ${GACHA.overflowDust} 星尘`,
+    `稀有度加权：普通40% · 稀有40% · 超稀有15% · 传说5% — 每星全队 HP+1.5% 攻+1% · 满5★返还 ${GACHA.overflowDust} 星尘`,
     VIEW_W / 2, 348,
   );
   ctx.textAlign = 'left';
@@ -90,6 +91,11 @@ export function drawGacha(ctx: CanvasRenderingContext2D, save: MetaSave, view: G
     ctx.fillStyle = TEXT;
     ctx.textAlign = 'left';
     ctx.fillText(cfg.name.split('·')[1] ?? cfg.name, x + 54, y + 32);
+    ctx.font = `bold 10px ${MONO}`;
+    ctx.fillStyle = RARITY_COLORS[cfg.rarity];
+    ctx.textAlign = 'right';
+    ctx.fillText(cfg.rarity, x + ew - 10, y + 30);
+    ctx.textAlign = 'left';
     ctx.font = `10px ${SERIF}`;
     ctx.fillStyle = FAINT;
     ctx.fillText(cfg.cls, x + 54, y + 48);
@@ -170,9 +176,18 @@ function drawReveal(ctx: CanvasRenderingContext2D, view: GachaView, now: number,
     ctx.font = `bold ${single ? 20 : 14}px ${SERIF}`;
     ctx.fillStyle = TEXT;
     ctx.fillText(r.name, x + CW / 2, y + (single ? 240 : 132));
-    ctx.font = `${single ? 12 : 10}px ${SERIF}`;
+    const clsFont = `${single ? 12 : 10}px ${SERIF}`;
+    const rarTxt = ` · ${RARITY_NAMES[r.rarity]}`;
+    ctx.font = clsFont;
+    const cw3 = ctx.measureText(r.cls).width;
+    const rw3 = ctx.measureText(rarTxt).width;
+    const lineX = x + CW / 2 - (cw3 + rw3) / 2;
+    ctx.textAlign = 'left';
     ctx.fillStyle = r.color;
-    ctx.fillText(r.cls, x + CW / 2, y + (single ? 262 : 148));
+    ctx.fillText(r.cls, lineX, y + (single ? 262 : 148));
+    ctx.fillStyle = RARITY_COLORS[r.rarity];
+    ctx.fillText(rarTxt, lineX + cw3, y + (single ? 262 : 148));
+    ctx.textAlign = 'center';
     stars(ctx, x + CW / 2, y + (single ? 296 : 170), r.starAfter, STAR_MAX, 'center', single ? 20 : 13);
     ctx.font = `bold ${single ? 14 : 11}px ${MONO}`;
     if (r.overflow) {

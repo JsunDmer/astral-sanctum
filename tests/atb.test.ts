@@ -6,6 +6,11 @@ import { ENEMIES } from '../config/enemies';
 
 const BOSS = ENEMIES.ironGuard;
 
+/** 特性「战术指挥」会提升全队速度，纯速率断言用无特性阵容 */
+const PLAIN = Object.fromEntries(
+  Object.entries(PARTY).map(([k, v]) => [k, { ...v, traits: [] as string[] }]),
+);
+
 describe('ATB时间轴', () => {
   it('速度最快且初始槽最高的剑士最先行动', () => {
     const s = createBattle(PARTY, BOSS);
@@ -15,7 +20,7 @@ describe('ATB时间轴', () => {
   });
 
   it('后备以60%速度累积行动槽', () => {
-    const s = createBattle(PARTY, BOSS);
+    const s = createBattle(PLAIN, BOSS);
     const mage = s.units.find(u => u.cfg.id === 'mage')!;
     const g0 = mage.gauge;
     applyTicks(s, 10);

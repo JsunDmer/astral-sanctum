@@ -8,6 +8,7 @@ import { addLog, benchOf, checkResult, effDef, fronts, unitById } from './state'
 import { advanceToNextActor } from './atb';
 import { clearBreak, comboExpired, nextAdvanceableStage } from './combo';
 import { availableActions, doSwitch, playerAttack } from './actions';
+import { traitSum } from './traits';
 
 /**
  * 推进战斗直到下一个玩家行动点或战斗结束。
@@ -39,7 +40,11 @@ export function bossTurn(s: BattleState): void {
       ? fronts(s).filter(u => u.alive)
       : [weakestFront(s)].filter((u): u is Unit => !!u);
     for (const t of targets) {
-      const dmg = b.cfg.atk * skill.power * (100 / (100 + effDef(t, s.tick))) * (1 - s.mods.dmgTakenPct);
+      // 特性：破釜沉舟（低血防御提升）/ 铁壁（最终减伤）
+      const lowHpMul = t.hp / t.maxHp < 0.3 ? 1 + traitSum(t.cfg, 'lowHpDefBoost') : 1;
+      const defense = effDef(t, s.tick) * lowHpMul;
+      const takenMul = Math.max(0.1, 1 - s.mods.dmgTakenPct - traitSum(t.cfg, 'dmgTakenPct'));
+      const dmg = b.cfg.atk * skill.power * (100 / (100 + defense)) * takenMul;
       t.hp = Math.max(0, t.hp - dmg);
       addLog(s, `Boss「${skill.name}」命中 ${t.cfg.name}，造成 ${Math.round(dmg)} 伤害`, 'boss');
       if (t.hp <= 0) killUnit(s, t);

@@ -7,6 +7,8 @@ import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, RED, CYAN, PURPLE, GREEN, panel, h
 import { PARTY, SKILLS } from '../../config/battle';
 import { COMBO_NAMES, type ComboTag } from '../battle/types';
 import { heroLevel, leveledHero } from '../meta/level';
+import { traitsOf } from '../battle/traits';
+import { TRAIT_TIER_COLORS } from '../../config/traits';
 import type { MetaSave } from '../meta/save';
 import { CHAR_ANIMS, CHAR_FRAME, frameAt, type Assets } from '../ui/sprites';
 
@@ -79,6 +81,15 @@ export function drawParty(ctx: CanvasRenderingContext2D, save: MetaSave, assets:
     ctx.fillStyle = lv > 1 ? GOLD : FAINT;
     ctx.fillText(`Lv.${lv}`, tx + clsW + 8, y + 52);
     stars(ctx, tx, y + 70, save.stars[id] ?? 1, 5, 'left', 12);
+    // 特性（取最高档位颜色）
+    const tr = traitsOf(cfg);
+    if (tr.length > 0) {
+      const rank = { normal: 0, rare: 1, legend: 2 } as const;
+      const top = tr.reduce((a, b) => (rank[b.tier] > rank[a.tier] ? b : a));
+      ctx.font = `10px ${SERIF}`;
+      ctx.fillStyle = TRAIT_TIER_COLORS[top.tier];
+      ctx.fillText(tr.map(t => `◆${t.name}`).join('  '), tx + 92, y + 70);
+    }
 
     // 数值
     ctx.font = `11px ${MONO}`;
