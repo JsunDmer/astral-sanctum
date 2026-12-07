@@ -3,6 +3,7 @@
  * 所有伤害与状态变更都走这里，保证UI与单测同一套逻辑。
  */
 import { RULES, SKILLS } from '../../config/battle';
+import { itemById } from '../../config/items';
 import type { Action, BattleState, ComboTag, SkillConfig, Unit } from './types';
 import { addLog, benchOf, checkResult, effAtk, unitById } from './state';
 import { addBreakPower, bossDamageTakenMul, bossEffectiveDef, smashMulOf, tryComboAdvance } from './combo';
@@ -97,6 +98,46 @@ function applySupport(s: BattleState, u: Unit, skill: SkillConfig): void {
     }
     addLog(s, `${u.cfg.name} 使用 ${skill.name}`, 'player');
   }
+}
+
+/**
+ * 使用战斗道具：消耗本回合，行动者槽值重置为 itemRetainGauge（设计文档预留值）。
+ * 效果：治疗药水（最低血前卫回35%）/ 复活熏香（复活一名阵亡者50%HP）/ 磨刀石（攻击+40% 20tick）。
+ */
+export function useItem(s: BattleState, unitId: string, itemId: string): void {
+  const u = unitById(s, unitId);
+  const count = s.items[itemId] ?? 0;
+  if (count <= 0) throw new Error(`道具不足: ${itemId}`);
+  const def = itemById(itemId);
+  if (!def) throw new Error(`未知道具: ${itemId}`);
+
+  if (itemId === 'potion') {
+    const frontsAlive = s.units.filter(x => x.alive && x.front);
+    const pool = frontsAlive.length > 0 ? frontsAlive : s.units.filter(x => x.alive);
+    const t = [...pool].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    if (!t || t.hp >= t.maxHp) throw new Error('HP已满，无需治疗');
+    const heal = t.maxHp * 0.35;
+    t.hp = Math.min(t.maxHp, t.hp + heal);
+    addLog(s, `${u.cfg.name} 使用「${def.name}」，${t.cfg.name} 回复 ${Math.round(heal)} HP`, 'player');
+  } else if (itemId === 'incense') {
+    const dead = s.units.find(x => !x.alive);
+    if (!dead) throw new Error('没有阵亡的英雄');
+    dead.alive = true;
+    dead.hp = Math.round(dead.maxHp * 0.5);
+    dead.front = false;
+    dead.gauge = 0;
+    dead.buffs = [];
+    addLog(s, `${u.cfg.name} 使用「${def.name}」，${dead.cfg.name} 重新站起！`, 'player');
+  } else if (itemId === 'whetstone') {
+    u.buffs.push({ atkPct: 0.4, defPct: 0, resPct: 0, until: s.tick + 20, source: 'whetstone' });
+    addLog(s, `「磨刀石」：${u.cfg.name} 攻击+40%（20tick）`, 'player');
+  }
+
+  s.items[itemId] = count - 1;
+  if (s.items[itemId] <= 0) delete s.items[itemId];
+  u.gauge = RULES.itemRetainGauge;
+  s.activeUnitId = null;
+  checkResult(s);
 }
 
 /**

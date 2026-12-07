@@ -8,6 +8,7 @@ import { NO_MODS, type BattleMods, type BattleState, type BossConfig, type BossS
 export interface BattleInit {
   mods?: Partial<BattleMods>;
   carryHp?: Record<string, number>; // 爬塔跨层HP（unitId → 当前HP）
+  items?: Record<string, number>;   // 战斗道具（与Run共享引用）
 }
 
 export function createBattle(
@@ -57,6 +58,7 @@ export function createBattle(
     log: [{ tick: 0, text: `遭遇 ${bossCfg.name}！`, kind: 'system' }],
     result: 'ongoing',
     mods,
+    items: init.items ?? {},
   };
 }
 

@@ -100,7 +100,7 @@ describe('路径节点', () => {
       const nodes = rollNodes(f, () => 0.99);
       expect(nodes[0]).toBe('fight');
       expect(nodes).toHaveLength(2);
-      expect(['elite', 'rest', 'treasure']).toContain(nodes[1]);
+      expect(['elite', 'rest', 'treasure', 'shop']).toContain(nodes[1]);
     }
   });
 

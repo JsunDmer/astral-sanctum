@@ -152,4 +152,5 @@ export interface BattleState {
   log: LogEntry[];
   result: 'ongoing' | 'win' | 'lose';
   mods: BattleMods;           // 遗物修正（爬塔层内生效）
+  items: Record<string, number>; // 战斗道具（与RunState共享引用，使用后同步扣除）
 }

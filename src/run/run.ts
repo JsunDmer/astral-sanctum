@@ -7,23 +7,27 @@ import { ENEMIES } from '../../config/enemies';
 import { POST_BATTLE_HEAL, REVIVE_HP_PCT, TOWER, TOWER_TOTAL, floorEnemy, scaleEnemy } from '../../config/tower';
 import { RELICS, modsOf, rollRewards, type RelicDef } from '../../config/relics';
 import { createBattle } from '../battle/state';
+import { GOLD_REWARD, itemById } from '../../config/items';
 import { NO_MODS, type BattleMods, type BattleState, type BossConfig, type CharacterConfig } from '../battle/types';
 import { xpForBattle } from '../meta/level';
 
-export type NodeKind = 'fight' | 'elite' | 'rest' | 'treasure' | 'boss';
+export type NodeKind = 'fight' | 'elite' | 'rest' | 'treasure' | 'shop' | 'boss';
 
 export interface RunState {
   floor: number;               // 当前层（1-based）
   hp: Record<string, number>;  // 我方跨层HP（unitId → HP；战斗初次使用为空=满状态）
   maxHp: Record<string, number>; // 上次战斗后的最大HP（休整按此回复）
   relics: string[];
-  phase: 'map' | 'battle' | 'reward' | 'won' | 'lost';
+  phase: 'map' | 'battle' | 'reward' | 'shop' | 'won' | 'lost';
   nodes: NodeKind[];           // 当前层可选路径（phase==='map'时有效）
   node: NodeKind | null;       // 本层已选节点（结算判断精英奖励）
   party: Record<string, CharacterConfig>;
   extraMods: Partial<BattleMods>; // 局外加成（星级等），与遗物修正相加
   stats: { fights: number; eliteWins: number };
   xp: number;                  // 本轮战斗累计经验（结束入档时发给每名英雄）
+  gold: number;                // 局内金币（商店消费，Run结束不保留）
+  items: Record<string, number>; // 局内道具（战斗中使用）
+  shopBought: string[];        // 本次商店已购（每次进店重置，各限购1）
 }
 
 export interface RunOptions {
@@ -39,6 +43,7 @@ export function newRun(opts: RunOptions = {}): RunState {
     nodes: rollNodes(1, rng), node: null,
     party: opts.party ?? PARTY, extraMods: opts.extraMods ?? {},
     stats: { fights: 0, eliteWins: 0 }, xp: 0,
+    gold: 0, items: {}, shopBought: [],
   };
 }
 
@@ -49,7 +54,7 @@ export function newRun(opts: RunOptions = {}): RunState {
 export function rollNodes(floor: number, rng: () => number = Math.random): NodeKind[] {
   if (floor >= TOWER_TOTAL) return ['boss'];
   if (floor <= 1) return ['fight'];
-  const alts: NodeKind[] = ['rest', 'treasure'];
+  const alts: NodeKind[] = ['rest', 'treasure', 'shop'];
   if (!TOWER[floor - 1].elite) alts.push('elite');
   return ['fight', alts[Math.floor(rng() * alts.length)]];
 }
@@ -75,10 +80,11 @@ export function battleOf(run: RunState): BattleState {
   return createBattle(run.party, enemyOf(run), {
     mods: mergeMods(modsOf(run.relics), run.extraMods),
     carryHp: run.hp,
+    items: run.items, // 共享引用：战斗内使用道具直接扣除
   });
 }
 
-export interface NodeOutcome { message: string; relicId?: string; battle: boolean }
+export interface NodeOutcome { message: string; relicId?: string; battle: boolean; shop?: boolean }
 
 /**
  * 选择本层路径。战斗类节点只切到battle阶段（UI创建战斗）；
@@ -90,6 +96,11 @@ export function chooseNode(run: RunState, kind: NodeKind, rng: () => number = Ma
   if (kind === 'fight' || kind === 'elite' || kind === 'boss') {
     run.phase = 'battle';
     return { message: '', battle: true };
+  }
+  if (kind === 'shop') {
+    run.shopBought = [];
+    run.phase = 'shop';
+    return { message: '', battle: false, shop: true };
   }
   if (kind === 'rest') {
     healAll(run, 0.25);
@@ -130,6 +141,7 @@ export function settleBattle(run: RunState, s: BattleState): void {
     run.stats.fights += 1;
     if (run.node === 'elite' || run.node === 'boss') run.stats.eliteWins += 1;
     run.xp += xpForBattle(run.floor, true);
+    run.gold += run.node === 'elite' || run.node === 'boss' ? GOLD_REWARD.elite : GOLD_REWARD.fight;
     run.phase = run.floor >= TOWER_TOTAL ? 'won' : 'reward';
   } else if (s.result === 'lose') {
     run.xp += xpForBattle(run.floor, false);
@@ -145,6 +157,24 @@ export function currentRewards(run: RunState, rng?: () => number): RelicDef[] {
 /** 遗物已集齐时的兜底：全队回复20%HP并直接推进（不获得遗物） */
 export function skipReward(run: RunState, rng: () => number = Math.random): void {
   healAll(run, 0.2);
+  advanceFloorInternal(run, rng);
+}
+
+/** 商店购买（每次进店各限购1件）；返回是否成功 */
+export function buyItem(run: RunState, itemId: string): boolean {
+  if (run.phase !== 'shop') return false;
+  const def = itemById(itemId);
+  if (!def || run.shopBought.includes(itemId)) return false;
+  if (run.gold < def.cost) return false;
+  run.gold -= def.cost;
+  run.items[itemId] = (run.items[itemId] ?? 0) + 1;
+  run.shopBought.push(itemId);
+  return true;
+}
+
+/** 离开商店：推进到下一层 */
+export function leaveShop(run: RunState, rng: () => number = Math.random): void {
+  if (run.phase !== 'shop') return;
   advanceFloorInternal(run, rng);
 }
 
