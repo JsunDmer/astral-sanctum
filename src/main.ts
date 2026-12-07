@@ -26,6 +26,7 @@ import { pullHeroes } from './meta/gacha';
 import { addXp } from './meta/level';
 import { doTransfer } from './meta/transfer';
 import { drawShellBackdrop, drawToast, showToast, type Hit } from './ui/widgets';
+import { sfx } from './ui/audio';
 import { drawTitle } from './screens/title';
 import { drawHub } from './screens/hub';
 import { drawParty } from './screens/party';
@@ -76,6 +77,28 @@ function snapshot(s: BattleState): BattleState {
 function emitFx(): void {
   if (!state) return;
   const events = diffEvents(prev, state);
+  // 音效：每帧同类事件只响一次；休整回复的微量回血不发声
+  let attacked = false, bossAtk = false, hitBoss = false, hurtP = false, healed = false;
+  let combo: string | null = null, smashed = false, switched = false, died = false;
+  for (const e of events) {
+    if (e.kind === 'attack') attacked = true;
+    else if (e.kind === 'bossAttack') bossAtk = true;
+    else if (e.kind === 'damage') { if (e.targetId === 'boss') hitBoss = true; else hurtP = true; }
+    else if (e.kind === 'heal') { if (e.amount >= 140) healed = true; }
+    else if (e.kind === 'combo') combo = e.tag;
+    else if (e.kind === 'smash') smashed = true;
+    else if (e.kind === 'switch') switched = true;
+    else if (e.kind === 'death') died = true;
+  }
+  if (attacked) sfx.attack();
+  if (bossAtk) sfx.bossAttack();
+  if (hitBoss) sfx.hitBoss();
+  if (hurtP) sfx.hurt();
+  if (healed) sfx.heal();
+  if (combo) sfx.comboTag(combo);
+  if (smashed) sfx.smash();
+  if (switched) sfx.switchIn();
+  if (died) sfx.death();
   fx.push(events, nowSec(), id => posOf(state!, id));
   prev = snapshot(state);
 }
@@ -150,6 +173,7 @@ function chooseReward(i: number): void {
   const r = rewards[i];
   if (!r) return;
   if (!save.relicsSeen.includes(r.id)) save.relicsSeen.push(r.id);
+  sfx.coin();
   advanceFloor(run, r.id);
   persist();
   rewards = [];
@@ -162,6 +186,7 @@ function pickNode(kind: NodeKind): void {
   if (!run || screen !== 'map') return;
   const out = chooseNode(run, kind);
   if (!out) return;
+  if (out.relicId) sfx.coin();
   if (out.relicId && !save.relicsSeen.includes(out.relicId)) save.relicsSeen.push(out.relicId);
   persist();
   if (out.battle) enterBattle();
@@ -175,13 +200,19 @@ function doPull(times: number): void {
     return;
   }
   persist();
+  sfx.pull();
   gachaView = { results, start: nowSec(), skipped: false };
 }
 
 /** 每帧：战斗分出胜负→停留1.1秒→结算并切换界面 */
 function updateScreens(now: number): void {
   if (screen !== 'battle' || !state || state.result === 'ongoing') return;
-  if (endedAt === null) { endedAt = now + 1.1; return; }
+  if (endedAt === null) {
+    endedAt = now + 1.1;
+    if (state.result === 'win') sfx.victory();
+    else sfx.defeat();
+    return;
+  }
   if (now < endedAt) return;
   endedAt = null;
   if (!run) return;
@@ -197,13 +228,20 @@ function updateScreens(now: number): void {
     }
   } else {
     endSummary = finishRun(save, run);
+    if (endSummary.levelsGained > 0) sfx.levelup();
     persist();
     screen = 'end';
   }
 }
 
 window.addEventListener('keydown', ev => {
+  sfx.unlock();
   const k = ev.key.toLowerCase();
+  if (k === 'm') {
+    const muted = sfx.toggle();
+    showToast(muted ? '音效已关闭' : '音效已开启', nowSec());
+    return;
+  }
   if (screen === 'title') {
     if (helpOpen) { helpOpen = false; return; }
     if (k === 'enter' || k === ' ') screen = 'hub';
@@ -270,6 +308,7 @@ window.addEventListener('keydown', ev => {
   }
 });
 
+canvas.addEventListener('pointerdown', () => sfx.unlock());
 canvas.addEventListener('click', ev => {
   const rect = canvas.getBoundingClientRect();
   const mx = (ev.clientX - rect.left) * (canvas.width / rect.width);
@@ -286,6 +325,7 @@ canvas.addEventListener('click', ev => {
   if (screen === 'battle') {
     for (const b of buttons) {
       if (inHit(b)) {
+        sfx.ui();
         const id = state!.activeUnitId!;
         if (b.action === 'basic') act(() => playerAttack(state!, id, null));
         else if (b.action === 'skill') act(() => playerAttack(state!, id, b.skillId!));
@@ -298,6 +338,7 @@ canvas.addEventListener('click', ev => {
 
   for (const h of shellHits) {
     if (!inHit(h)) continue;
+    sfx.ui();
     handleShellHit(h.id);
     return;
   }
@@ -340,6 +381,7 @@ function handleShellHit(id: string): void {
     const tid = id.slice(7);
     if (doTransfer(save, heroViewId, tid)) {
       persist();
+      sfx.transferSfx();
       transferOpen = false;
       showToast(`${PARTY[heroViewId].name} 转职为「${tid}」`, nowSec());
     }
@@ -445,6 +487,7 @@ if (import.meta.env.DEV) {
     get levels() { return Object.fromEntries(Object.entries(save.levels).map(([k, v]) => [k, v.lv])); },
     get classes() { return { ...save.classes }; },
     get xp() { return run?.xp ?? 0; },
+    get muted() { return sfx.muted; },
     grantXp(n: number) {
       for (const id of save.partyOrder) addXp(save.levels, id, n, Math.random, save.classes[id]);
       persist();
