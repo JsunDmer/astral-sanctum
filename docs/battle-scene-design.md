@@ -154,7 +154,13 @@
 - 20 层：第 1 层固定战斗（教学）、第 20 层决战；中层为「战斗 + 支路」，支路从 休整（全员回 25%HP）/ 宝箱（随机未拥有遗物）/ 精英（4 选 1）中随机。
 - 层表标注为精英的楼层不再生成精英支路，避免双重精英（当前为 5/7/9/10/14/15/17/19）；精英缩放与层曲线见 `config/tower.ts`（前10层原公式，11层起放缓）。
 
-### 9.5 调试与验收
+### 9.5 音效（程序化合成，M3.5）
 
-- DEV 构建暴露 `window.__dbg`（screen/floor/phase/dust/bestFloor/order/gacha/levels/xp 只读 + forceLose + grantXp）供 Playwright 验收。
+- `src/ui/audio.ts`：WebAudio 振荡器 + 噪声合成，零外部素材；首次 pointerdown/keydown 解锁 AudioContext。
+- M 键切换静音，状态持久化（`localStorage["sizilian.sfx.v1"]`）；无 AudioContext 环境（Node/老浏览器）全部空操作。
+- 映射：UI 点击、四连段位音阶（破防→倒地→挑飞逐级升高）、落地重击（低频爆+噪声+高音星）、Boss 出手、受击/治疗（回复量 ≥140 才发声，避免休整回血连续音）、阵亡、切入、抽卡、升级、转职和弦、胜利/失败短曲；每帧同类事件只响一次。
+
+### 9.6 调试与验收
+
+- DEV 构建暴露 `window.__dbg`（screen/floor/phase/dust/bestFloor/order/gacha/levels/xp/muted 只读 + forceLose + grantXp）供 Playwright 验收。
 - 平衡模拟 `npm run sim`：自动 AI 走最硬路线，跨轮次模拟成长与自动转职——首 10 轮登顶 0%（全灭于 F10/F14 中段 BOSS），11–30 轮 ≈35%，约 15 轮后开始稳定登顶（平均到达 19.4 层）；F10/F14 为前中期压力考。
