@@ -3,7 +3,7 @@
  * 连跨轮次模拟：英雄升级成长会写入伪存档，晚轮次战力更高。
  * 用于调难度曲线（config/tower.ts）、敌种数值（config/enemies.ts）与成长节奏（src/meta/level.ts）。
  */
-import { newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode } from '../src/run/run';
+import { newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode, skipReward } from '../src/run/run';
 import { stepBattle, autoPlayerAction } from '../src/battle/engine';
 import { TOWER_TOTAL } from '../config/tower';
 import { PARTY } from '../config/battle';
@@ -53,7 +53,8 @@ for (let i = 0; i < N; i++) {
       settleBattle(run, s);
     } else {
       const choices = currentRewards(run);
-      advanceFloor(run, choices[Math.floor(Math.random() * choices.length)].id);
+      if (choices.length === 0) skipReward(run);
+      else advanceFloor(run, choices[Math.floor(Math.random() * choices.length)].id);
     }
   }
   const won = run.phase === 'won';

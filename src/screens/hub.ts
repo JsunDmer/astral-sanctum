@@ -2,6 +2,7 @@
  * 大厅：冒险档案（星尘/最佳层/图鉴进度/星辉加成）+ 四个入口。
  */
 import { VIEW_W } from '../ui/stage';
+import { TOWER_TOTAL } from '../../config/tower';
 import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, CYAN, panel, header, backButton, button, footer, stars, type Hit } from '../ui/widgets';
 import { starBonusMods, STAR_MAX, defaultOrder, type MetaSave } from '../meta/save';
 import { RELICS } from '../../config/relics';
@@ -75,7 +76,7 @@ export function drawHub(ctx: CanvasRenderingContext2D, save: MetaSave, now: numb
 
   // 右侧入口
   const x = 460, w = 520;
-  button(ctx, x, 118, w, 118, '开 始 爬 塔', '进入遗迹 · 每层选择前路 · 第10层塔顶决战', { primary: true });
+  button(ctx, x, 118, w, 118, '开 始 爬 塔', `进入遗迹 · 每层选择前路 · 第${TOWER_TOTAL}层塔顶决战`, { primary: true });
   hits.push({ x, y: 118, w, h: 118, id: 'nav:tower' });
   const navs: [string, string, string][] = [
     ['队伍编成', '调整前卫 / 后备顺位', 'nav:party'],

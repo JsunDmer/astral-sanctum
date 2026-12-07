@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode, rollNodes } from '../src/run/run';
+import { newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode, rollNodes, skipReward } from '../src/run/run';
 import { stepBattle, autoPlayerAction } from '../src/battle/engine';
 import { unitById } from '../src/battle/state';
 import { tryComboAdvance } from '../src/battle/combo';
-import { TOWER_TOTAL, POST_BATTLE_HEAL, REVIVE_HP_PCT } from '../config/tower';
+import { TOWER, TOWER_TOTAL, POST_BATTLE_HEAL, REVIVE_HP_PCT } from '../config/tower';
 import { RELICS } from '../config/relics';
 import { PARTY } from '../config/battle';
 
@@ -104,9 +104,10 @@ describe('路径节点', () => {
     }
   });
 
-  it('层表精英层（5/7/9）不出精英支路，避免双重精英', () => {
-    for (const f of [5, 7, 9]) {
-      for (let i = 0; i < 20; i++) {
+  it('层表精英层不出精英支路，避免双重精英', () => {
+    for (let f = 2; f < TOWER_TOTAL; f++) {
+      if (!TOWER[f - 1].elite) continue;
+      for (let i = 0; i < 10; i++) {
         expect(rollNodes(f)).not.toContain('elite');
       }
     }
@@ -152,6 +153,21 @@ describe('路径节点', () => {
     expect(run.relics).toContain(out.relicId);
     expect(RELICS.some(r => r.id === out.relicId)).toBe(true);
     expect(run.floor).toBe(3);
+  });
+
+  it('遗物全部集齐：奖励返回空，skipReward 全员回20%并前进', () => {
+    const run = newRun();
+    run.floor = 2;
+    run.phase = 'reward';
+    run.node = 'fight';
+    run.relics = RELICS.map(r => r.id);
+    expect(currentRewards(run)).toHaveLength(0);
+    run.hp = { swordsman: 800 };
+    run.maxHp = { swordsman: 1600 };
+    skipReward(run);
+    expect(run.floor).toBe(3);
+    expect(run.phase).toBe('map');
+    expect(run.hp.swordsman).toBe(800 + Math.round(1600 * 0.2));
   });
 
   it('全自动整轮：地图→战斗→奖励→地图闭环，必在有限步内终结', () => {

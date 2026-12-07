@@ -15,22 +15,24 @@ describe('爬塔难度曲线', () => {
     expect(e10.hp).toBe(Math.round(base.hp * 2.8));
   });
 
-  it('精英额外HP×1.5；SPD在40层后封顶1.6倍', () => {
+  it('精英额外HP×1.5；SPD封顶1.75倍；11层起曲线放缓', () => {
     const elite = scaleEnemy(ENEMIES.ironGuard, 10, true);
     expect(elite.hp).toBe(Math.round(8000 * 2.8 * 1.5));
     expect(elite.name).toContain('精英');
     const deep = scaleEnemy(ENEMIES.skeleton, 100);
-    expect(deep.spd).toBe(Math.round(105 * 1.6));
+    expect(deep.spd).toBe(Math.round(105 * 1.75));
+    const e20 = scaleEnemy(ENEMIES.skeleton, 20);
+    expect(e20.hp).toBe(Math.round(ENEMIES.skeleton.hp * 3.8));
   });
 
-  it('层表：10层vertical slice，首层普通怪、塔顶为Boss，引用敌种全部存在', () => {
-    expect(TOWER_TOTAL).toBe(10);
+  it('层表：20层，首层普通怪、塔顶为深渊之主，引用敌种全部存在', () => {
+    expect(TOWER_TOTAL).toBe(20);
     for (const f of TOWER) expect(ENEMIES[f.enemyId]).toBeDefined();
     expect(TOWER[0].elite).toBeFalsy();
-    expect(TOWER[TOWER_TOTAL - 1].enemyId).toBe('ironGuard');
-    expect(TOWER[TOWER_TOTAL - 1].elite).toBe(true);
+    expect(TOWER[TOWER_TOTAL - 1].enemyId).toBe('abyssLord');
     expect(floorEnemy(1).name).toBe('骷髅战士');
     expect(floorEnemy(10).name).toContain('铁壁守卫');
+    expect(floorEnemy(20).name).toBe('深渊之主');
   });
 
   it('层号越界时钳制在首/末层', () => {
@@ -46,15 +48,19 @@ describe('遗物系统', () => {
     expect(mods.hpPct).toBe(0);
   });
 
-  it('10件遗物各挂一个互不重复的修正字段（覆盖全部BattleMods）', () => {
+  it('14件遗物：前10件各挂一个互不重复的修正字段（覆盖全部BattleMods），扩展件为字段组合', () => {
     const fields = new Set<string>();
-    for (const r of RELICS) {
+    RELICS.slice(0, 10).forEach(r => {
       for (const k of Object.keys(r.apply)) {
         expect(fields.has(k), `字段重复: ${k}`).toBe(false);
         fields.add(k);
       }
-    }
+    });
     expect(fields.size).toBe(10);
+    expect(RELICS).toHaveLength(14);
+    for (const r of RELICS) {
+      for (const k of Object.keys(r.apply)) expect(fields.has(k), `未知字段: ${k}`).toBe(true);
+    }
   });
 
   it('三选一：不包含已拥有遗物、返回3张不重复', () => {

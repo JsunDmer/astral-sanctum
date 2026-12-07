@@ -43,7 +43,7 @@ export function newRun(opts: RunOptions = {}): RunState {
 }
 
 /**
- * 每层前路：第1层固定战斗教学，第10层固定塔顶决战；
+ * 每层前路：第1层固定战斗教学，末层固定塔顶决战；
  * 其余层为「战斗 + 随机支路」双选（层表本身是精英层的，不再出精英支路）。
  */
 export function rollNodes(floor: number, rng: () => number = Math.random): NodeKind[] {
@@ -137,9 +137,15 @@ export function settleBattle(run: RunState, s: BattleState): void {
   }
 }
 
-/** 精英战4选1，普通战3选1 */
+/** 精英战4选1，普通战3选1；遗物已集齐时返回空数组（调用方走 skipReward） */
 export function currentRewards(run: RunState, rng?: () => number): RelicDef[] {
   return rollRewards(run.relics, rng, run.node === 'elite' ? 4 : 3);
+}
+
+/** 遗物已集齐时的兜底：全队回复20%HP并直接推进（不获得遗物） */
+export function skipReward(run: RunState, rng: () => number = Math.random): void {
+  healAll(run, 0.2);
+  advanceFloorInternal(run, rng);
 }
 
 export function advanceFloor(run: RunState, relicId: string, rng: () => number = Math.random): void {
