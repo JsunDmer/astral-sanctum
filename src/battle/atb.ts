@@ -4,6 +4,7 @@
  */
 import { RULES } from '../../config/battle';
 import type { BattleState, Unit } from './types';
+import { teamSpeedMul } from './traits';
 
 /** 单位每tick的槽值增量。后备60%，Boss冻结时为0 */
 export function gaugeRate(s: BattleState, unitId: string): number {
@@ -11,7 +12,8 @@ export function gaugeRate(s: BattleState, unitId: string): number {
     return s.boss.frozen ? 0 : s.boss.cfg.spd * s.boss.spdMul;
   }
   const u = s.units.find(x => x.cfg.id === unitId)!;
-  return u.cfg.spd * (u.front ? 1 : RULES.benchGaugeRate);
+  // 特性「战术指挥」的光环速度加成
+  return u.cfg.spd * (u.front ? 1 : RULES.benchGaugeRate) * teamSpeedMul(s);
 }
 
 /** 距离槽满还需多少tick；已死单位返回Infinity */

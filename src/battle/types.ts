@@ -38,10 +38,20 @@ export interface EntrySkill {
   id: string; name: string; tag: ComboTag; power: number; comboPower: number; healPct?: number;
 }
 
+export type Rarity = 'N' | 'R' | 'SR' | 'SSR';
+export const RARITY_NAMES: Record<Rarity, string> = {
+  N: '普通', R: '稀有', SR: '超稀有', SSR: '传说',
+};
+export const RARITY_COLORS: Record<Rarity, string> = {
+  N: '#8a8f9c', R: '#3fd8c2', SR: '#b48aff', SSR: '#e8b34b',
+};
+
 export interface CharacterConfig {
   id: string; name: string; cls: string; color: string;
   role: string;               // 四连定位标签（图鉴/编队展示）
   lore: string;               // 一句话档案（图鉴详情）
+  rarity: Rarity;             // 稀有度：决定特性档位与抽卡权重
+  traits: string[];           // 特性id（config/traits.ts）
   spd: number; hp: number; atk: number; mag: number; def: number; res: number;
   slot: 0 | 1 | 2;            // 绑定槽位：前卫与后备成对
   front: boolean;             // 初始是否前卫
