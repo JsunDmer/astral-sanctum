@@ -8,6 +8,9 @@ import { stepBattle, autoPlayerAction } from '../src/battle/engine';
 import { TOWER_TOTAL } from '../config/tower';
 import { PARTY } from '../config/battle';
 import { defaultSave, partyFromOrder, starBonusMods, finishRun } from '../src/meta/save';
+import { doTransfer } from '../src/meta/transfer';
+import { TRANSFER_LEVEL } from '../src/meta/level';
+import { transfersOf } from '../config/transfers';
 
 const N = Number(process.argv[2] ?? 300);
 const save = defaultSave(); // 伪存档：只用到 levels（星级保持1★）
@@ -27,7 +30,7 @@ const t0 = performance.now();
 
 for (let i = 0; i < N; i++) {
   const run = newRun({
-    party: partyFromOrder(save.partyOrder, save.levels),
+    party: partyFromOrder(save.partyOrder, save.levels, save.classes),
     extraMods: starBonusMods(save),
   });
   let guard = 0;
@@ -61,6 +64,14 @@ for (let i = 0; i < N; i++) {
   totalFloor += run.floor;
   floorHist[run.floor]++;
   finishRun(save, run); // 发经验 → 下一轮更强
+  // 达Lv20自动转职（交替选择两条分支）
+  save.partyOrder.forEach((id, hi) => {
+    if (!save.classes[id] && (save.levels[id]?.lv ?? 1) >= TRANSFER_LEVEL) {
+      const opts = transfersOf(id);
+      const branch = opts[hi % opts.length];
+      if (branch) doTransfer(save, id, branch.id);
+    }
+  });
   if (i === 9 || i === 29 || i === 99) lvSnapshots.push(`第${i + 1}轮后 Lv${avgLevel().toFixed(1)}`);
 }
 
@@ -78,6 +89,7 @@ console.log('分层胜率/平均时长:', perFloor);
 const winRate = (wi: number) => (wRuns[wi] ? (wWins[wi] / wRuns[wi] * 100).toFixed(0) : '-');
 console.log(`对局 ${N} 轮 · 胜率 ${(wins / N * 100).toFixed(1)}% · 平均到达第 ${(totalFloor / N).toFixed(2)} 层 · 平均战斗时长 ${(totalBattleTicks / Math.max(1, totalBattles)).toFixed(0)} tick`);
 console.log(`阶段胜率: 1-10轮 ${winRate(0)}% · 11-30轮 ${winRate(1)}% · 31-100轮 ${winRate(2)}% · 100+轮 ${winRate(3)}%`);
-console.log(`成长节奏: ${lvSnapshots.join(' · ')} · 终局平均 ${avgLv.toFixed(1)}（最高 Lv${maxLv}）`);
+const transferred = Object.keys(save.classes).length;
+console.log(`成长节奏: ${lvSnapshots.join(' · ')} · 终局平均 ${avgLv.toFixed(1)}（最高 Lv${maxLv}）· 已转职 ${transferred}/6`);
 console.log('终局层数分布:', floorHist.map((c, f) => (f > 0 ? `${f}层:${c}` : '')).filter(Boolean).join('  '));
 console.log(`耗时 ${(performance.now() - t0).toFixed(0)}ms`);

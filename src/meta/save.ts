@@ -5,7 +5,7 @@
 import { PARTY } from '../../config/battle';
 import type { CharacterConfig } from '../battle/types';
 import type { RunState } from '../run/run';
-import { addXp, leveledHero, LEVEL_CAP, xpToNext, type LevelMap } from './level';
+import { addXp, leveledHero, levelCapOf, xpToNext, type ClassMap, type LevelMap } from './level';
 
 export interface MetaSave {
   version: 1;
@@ -16,6 +16,7 @@ export interface MetaSave {
   pulls: number;                // 累计招募次数
   stars: Record<string, number>; // 英雄id -> 星级 1..5
   levels: LevelMap;             // 英雄id -> 等级/经验/成长
+  classes: ClassMap;            // 英雄id -> 转职分支id（未转职无键）
   relicsSeen: string[];
   enemiesSeen: string[];
   partyOrder: string[];         // 前3=前卫，后3=后备
@@ -35,7 +36,7 @@ export function defaultSave(): MetaSave {
   for (const id of defaultOrder()) stars[id] = 1;
   return {
     version: 1, dust: INITIAL_DUST, bestFloor: 0, clears: 0, runs: 0, pulls: 0,
-    stars, levels: {}, relicsSeen: [], enemiesSeen: [], partyOrder: defaultOrder(),
+    stars, levels: {}, classes: {}, relicsSeen: [], enemiesSeen: [], partyOrder: defaultOrder(),
   };
 }
 
@@ -97,13 +98,13 @@ function sanitizeOrder(order: string[] | undefined): string[] {
   return out.slice(0, 6);
 }
 
-/** 编队顺序 → 战斗用party（前3人=前卫slot0-2，后3人=后备slot0-2），携带等级成长 */
-export function partyFromOrder(order: string[], levels: LevelMap = {}): Record<string, CharacterConfig> {
+/** 编队顺序 → 战斗用party（前3人=前卫slot0-2，后3人=后备slot0-2），携带等级成长与转职 */
+export function partyFromOrder(order: string[], levels: LevelMap = {}, classes: ClassMap = {}): Record<string, CharacterConfig> {
   const out: Record<string, CharacterConfig> = {};
   sanitizeOrder(order).forEach((id, i) => {
     const base = PARTY[id];
     if (!base) return;
-    const leveled = leveledHero(id, levels);
+    const leveled = leveledHero(id, levels, classes[id]);
     out[id] = { ...leveled, slot: (i % 3) as 0 | 1 | 2, front: i < 3 };
   });
   return out;
@@ -143,14 +144,15 @@ export function finishRun(save: MetaSave, run: RunState, rng: () => number = Mat
   const xpGained = run.xp;
   let levelsGained = 0;
   for (const id of Object.keys(run.party)) {
-    levelsGained += addXp(save.levels, id, xpGained, rng);
+    levelsGained += addXp(save.levels, id, xpGained, rng, save.classes[id]);
   }
   return { dustGained, newBest, won, xpGained, levelsGained };
 }
 
-/** 英雄当前等级/经验展示数据（满级时xpToNext返回0） */
-export function heroProgress(save: MetaSave, id: string): { lv: number; xp: number; need: number } {
+/** 英雄当前等级/经验展示数据（到当前上限时need=0） */
+export function heroProgress(save: MetaSave, id: string): { lv: number; xp: number; need: number; cap: number } {
   const st = save.levels[id];
   const lv = st?.lv ?? 1;
-  return { lv, xp: st?.xp ?? 0, need: lv >= LEVEL_CAP ? 0 : xpToNext(lv) };
+  const cap = levelCapOf(save.classes, id);
+  return { lv, xp: st?.xp ?? 0, need: lv >= cap ? 0 : xpToNext(lv), cap };
 }

@@ -32,7 +32,7 @@ export function drawParty(ctx: CanvasRenderingContext2D, save: MetaSave, assets:
 
   const frame = frameAt(CHAR_ANIMS.idle, now);
   order.slice(0, 6).forEach((id, i) => {
-    const cfg = leveledHero(id, save.levels);
+    const cfg = leveledHero(id, save.levels, save.classes[id]);
     if (!cfg) return;
     const lv = heroLevel(save.levels, id).lv;
     const row = i < 3 ? 0 : 1;

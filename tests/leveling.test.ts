@@ -93,7 +93,7 @@ describe('战斗经验与入档', () => {
     const save = defaultSave();
     addXp(save.levels, 'healer', 30, () => 0.99);
     const p = heroProgress(save, 'healer');
-    expect(p).toEqual({ lv: 1, xp: 30, need: 200 });
+    expect(p).toEqual({ lv: 1, xp: 30, need: 200, cap: 20 });
   });
 
   it('存档向前兼容：旧档无 levels 字段按空处理', () => {

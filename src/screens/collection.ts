@@ -48,7 +48,7 @@ export function drawCollection(ctx: CanvasRenderingContext2D, save: MetaSave, ta
 
   const frame = frameAt(CHAR_ANIMS.idle, now);
   if (tab === 'heroes') drawHeroes(ctx, save, assets, frame, now, hits);
-  else if (tab === 'classes') drawClasses(ctx, assets, frame, now, hits);
+  else if (tab === 'classes') drawClasses(ctx, save, assets, frame, now, hits);
   else if (tab === 'relics') drawRelics(ctx, save, now);
   else drawEnemies(ctx, save, now);
 
@@ -61,7 +61,7 @@ function drawHeroes(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Asset
   const CW = 196, CH = 320, GAP = 14;
   const x0 = (VIEW_W - (ids.length * CW + (ids.length - 1) * GAP)) / 2;
   ids.forEach((id, i) => {
-    const cfg = leveledHero(id, save.levels);
+    const cfg = leveledHero(id, save.levels, save.classes[id]);
     const lv = heroLevel(save.levels, id).lv;
     const x = x0 + i * (CW + GAP), y = 150;
     panel(ctx, x, y, CW, CH, 0.9);
@@ -101,7 +101,7 @@ function drawHeroes(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Asset
   });
 }
 
-function drawClasses(ctx: CanvasRenderingContext2D, assets: Assets, frame: number, now: number, hits: Hit[]): void {
+function drawClasses(ctx: CanvasRenderingContext2D, save: MetaSave, assets: Assets, frame: number, now: number, hits: Hit[]): void {
   const CW = 372, CH = 214, GAPX = 18, GAPY = 20;
   const x0 = (VIEW_W - (3 * CW + 2 * GAPX)) / 2;
   CLASSES.forEach((c, i) => {
@@ -161,8 +161,11 @@ function drawClasses(ctx: CanvasRenderingContext2D, assets: Assets, frame: numbe
       ctx.fillStyle = TEXT;
       ctx.fillText(hero.name, x + 78, y + 176);
       ctx.font = `11px ${SERIF}`;
-      ctx.fillStyle = FAINT;
-      ctx.fillText('当前持有 · 点击查看英雄档案', x + 78, y + 194);
+      ctx.fillStyle = save.classes[hero.id] ? GOLD : FAINT;
+      ctx.fillText(
+        save.classes[hero.id] ? `已转职 · ${save.classes[hero.id]} · 点击查看档案` : '当前持有 · 点击查看英雄档案',
+        x + 78, y + 194,
+      );
       hits.push({ x, y, w: CW, h: CH, id: `heroinfo:${hero.id}` });
     } else {
       ctx.font = `12px ${SERIF}`;
