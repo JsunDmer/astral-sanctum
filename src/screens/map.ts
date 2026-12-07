@@ -22,11 +22,13 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, save: Meta
   header(ctx, `遗 迹 高 塔 · 第 ${run.floor} / ${TOWER_TOTAL} 层`, save.dust);
   const hits: Hit[] = [];
 
-  // ---------- 左侧：塔层进度 ----------
+  // ---------- 左侧：塔层进度（20层时自动紧凑） ----------
   const px = 70, py = 84, pw = 250, ph = 596;
   panel(ctx, px, py, pw, ph);
+  const rowH = TOWER_TOTAL <= 10 ? 57 : Math.floor(572 / TOWER_TOTAL);
+  const compact = rowH < 40;
   for (let f = TOWER_TOTAL; f >= 1; f--) {
-    const y = py + 14 + (TOWER_TOTAL - f) * 57;
+    const y = py + 12 + (TOWER_TOTAL - f) * rowH;
     const isCurrent = f === run.floor;
     const done = f < run.floor;
     const isBoss = f === TOWER_TOTAL;
@@ -39,30 +41,30 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, save: Meta
 
     if (isCurrent) {
       ctx.fillStyle = 'rgba(46,38,20,0.85)';
-      ctx.fillRect(px + 10, y - 2, pw - 20, 48);
+      ctx.fillRect(px + 10, y - 2, pw - 20, compact ? rowH - 2 : 48);
       ctx.strokeStyle = `rgba(232,179,75,${0.4 + 0.3 * Math.sin(now * 3)})`;
-      ctx.strokeRect(px + 10.5, y - 1.5, pw - 21, 47);
+      ctx.strokeRect(px + 10.5, y - 1.5, pw - 21, compact ? rowH - 3 : 47);
     }
     const gemColor = isBoss ? RED : done ? 'rgba(232,179,75,0.4)' : isCurrent ? GOLD : '#262b38';
-    diamond(ctx, px + 32, y + 20, 8, gemColor, isCurrent);
-    ctx.font = `bold ${isCurrent ? 15 : 13}px ${SERIF}`;
+    diamond(ctx, px + (compact ? 26 : 32), y + (compact ? 12 : 20), compact ? 6 : 8, gemColor, isCurrent);
+    ctx.font = `bold ${compact ? 12 : isCurrent ? 15 : 13}px ${SERIF}`;
     ctx.fillStyle = isCurrent ? GOLD : done ? DIM : FAINT;
-    ctx.fillText(label, px + 50, y + 18);
-    ctx.font = `10px ${MONO}`;
+    ctx.fillText(label, px + (compact ? 40 : 50), y + (compact ? 12 : 18));
+    ctx.font = `${compact ? 9 : 10}px ${MONO}`;
     ctx.fillStyle = isCurrent ? 'rgba(232,179,75,0.7)' : FAINT;
-    ctx.fillText(sub, px + 50, y + 34);
+    ctx.fillText(sub, px + (compact ? 40 : 50), y + (compact ? 22 : 34));
     if (done) {
       ctx.font = `11px ${SERIF}`;
       ctx.fillStyle = 'rgba(111,208,138,0.7)';
       ctx.textAlign = 'right';
-      ctx.fillText('✓', px + pw - 18, y + 22);
+      ctx.fillText('✓', px + pw - 18, y + (compact ? 15 : 22));
       ctx.textAlign = 'left';
     }
     if (isCurrent) {
-      ctx.font = `11px ${SERIF}`;
+      ctx.font = `${compact ? 10 : 11}px ${SERIF}`;
       ctx.fillStyle = GOLD;
       ctx.textAlign = 'right';
-      ctx.fillText('◀ 当前', px + pw - 16, y + 22);
+      ctx.fillText('◀ 当前', px + pw - 16, y + (compact ? 15 : 22));
       ctx.textAlign = 'left';
     }
   }
@@ -75,7 +77,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, save: Meta
   ctx.fillText('选 择 前 路', cx, 120);
   ctx.font = `12px ${SERIF}`;
   ctx.fillStyle = DIM;
-  ctx.fillText('战斗胜利后获得遗物三选一 · 第 10 层为最终决战', cx, 142);
+  ctx.fillText(`战斗胜利后获得遗物三选一 · 第 ${TOWER_TOTAL} 层为最终决战`, cx, 142);
   ctx.textAlign = 'left';
 
   const nodes = run.nodes;

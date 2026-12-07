@@ -2,6 +2,7 @@
  * 标题屏：Logo + 素质四连宝石链 + 进入/说明按钮 + 存档摘要。
  */
 import { VIEW_W, VIEW_H } from '../ui/stage';
+import { TOWER_TOTAL } from '../../config/tower';
 import { SERIF, MONO, GOLD, TEXT, DIM, FAINT, panel, diamond, button, footer, type Hit } from '../ui/widgets';
 import type { MetaSave } from '../meta/save';
 
@@ -75,7 +76,7 @@ export function drawTitle(ctx: CanvasRenderingContext2D, save: MetaSave, now: nu
     const lines = [
       '战斗：1/2/3 释放技能 · A 普攻 · S 切换后备 · 鼠标可点技能卡',
       '核心循环：任意攻击累积破防值 → 破防后按 倒地 → 挑飞 → 落地 连携输出',
-      '爬塔：每层选择前路（战斗 / 精英 / 休整 / 宝箱），第 10 层塔顶决战',
+      `爬塔：每层选择前路（战斗 / 精英 / 休整 / 宝箱），第 ${TOWER_TOTAL} 层塔顶决战`,
       '局外：胜利获得星尘，招募英雄提升星级（永久小幅加成）',
       '界面：Enter 确认 · Esc 返回上一级菜单',
     ];

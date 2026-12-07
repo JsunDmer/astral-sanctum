@@ -5,7 +5,7 @@
  */
 import type { BattleState } from './battle/types';
 import {
-  newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode,
+  newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode, skipReward,
   type RunState, type NodeKind,
 } from './run/run';
 import { TOWER_TOTAL } from '../config/tower';
@@ -188,7 +188,13 @@ function updateScreens(now: number): void {
   settleBattle(run, state);
   if (run.phase === 'reward') {
     rewards = currentRewards(run);
-    screen = 'reward';
+    if (rewards.length === 0) {
+      skipReward(run);
+      showToast('遗物已集齐，全员回复 20% HP', nowSec());
+      screen = 'map';
+    } else {
+      screen = 'reward';
+    }
   } else {
     endSummary = finishRun(save, run);
     persist();
