@@ -12,6 +12,7 @@ export const GACHA = {
   singleCost: 30,
   tenCost: 270,      // 十连9折
   overflowDust: 10,  // 满星重复返还
+  pityMax: 30,       // 30 抽保底必出 SSR
 } as const;
 
 export interface PullResult {
@@ -56,10 +57,30 @@ export function pullHeroes(save: MetaSave, times: number, rng: () => number = Ma
     }
     return ids[ids.length - 1];
   };
+  const ssrIds = ids.filter(id => PARTY[id].rarity === 'SSR');
+  const srPlusIds = ids.filter(id => PARTY[id].rarity === 'SR' || PARTY[id].rarity === 'SSR');
   const results: PullResult[] = [];
+  let hadSrPlus = false;
   for (let i = 0; i < n; i++) {
-    const heroId = pickHero(rng());
+    const rVal = rng();
+    const curPity = (save.pity ?? 0) + 1;
+    let heroId: string;
+    if (curPity >= GACHA.pityMax && ssrIds.length > 0) {
+      heroId = ssrIds[Math.floor(rVal * ssrIds.length) % ssrIds.length];
+    } else if (n >= 10 && i === n - 1 && !hadSrPlus && srPlusIds.length > 0) {
+      // 十连保底：前 9 抽未出 SR/SSR，第 10 抽必定提升至 SR 以上
+      heroId = srPlusIds[Math.floor(rVal * srPlusIds.length) % srPlusIds.length];
+    } else {
+      heroId = pickHero(rVal);
+    }
     const hero = PARTY[heroId];
+    if (hero.rarity === 'SSR') {
+      save.pity = 0;
+      hadSrPlus = true;
+    } else {
+      save.pity = curPity;
+      if (hero.rarity === 'SR') hadSrPlus = true;
+    }
     const before = save.stars[heroId] ?? 1;
     let after = before;
     let overflow = false;

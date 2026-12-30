@@ -80,7 +80,8 @@ export interface BossConfig {
   hue?: number;               // 立绘色相偏移（同一占位素材区分外观）
   spd: number; hp: number; atk: number; def: number; res: number;
   toughness: Record<Exclude<ComboTag, 'none'>, number>;
-  comboImmune?: ComboTag[];   // 永久免疫段位：巨躯=倒地，飞行=挑飞，灵体=破防
+  comboImmune?: ComboTag[];   // 永久免疫段位：巨躯=倒地，飞行=挑飞
+  magicBreakOnly?: boolean;   // 灵体特性：物理攻击不累积破防，魔法/星辉破防效率 ×2
   smashMul?: number;          // 落地追击倍率覆盖（巨躯2.0，飞行2.2）
   skills: BossSkillConfig[];
 }
@@ -112,6 +113,7 @@ export interface BossState {
   defBuffUntil: number;       // 回复架势的防御强化到期
   nextSkillIdx: number;       // 预告的下一技能
   frozen: boolean;            // 倒地/挑飞期间行动槽冻结
+  phase?: 1 | 2;              // 关底 Boss 阶段（50% HP 触发二阶段觉醒）
 }
 
 export interface LogEntry { tick: number; text: string; kind: 'player' | 'boss' | 'combo' | 'system' }
@@ -128,12 +130,20 @@ export interface BattleMods {
   smashMulExtra: number;    // 落地追击倍率加成
   entryPowerPct: number;    // 入场技威力
   healOnSmashPct: number;   // 四连完成全队回复
+  switchCdReduce: number;   // 切换后备槽位冷却缩减tick（切人接力流）
+  burstCdReset: number;     // 星辉连携发动时行动者全部技能冷却缩减tick（星辉爆发流）
+  smashKnockExtra: number;  // 四连完成额外击退Boss行动槽与延长力竭（冰霜控场流）
+  comboDmgPct: number;      // Boss处于破防/倒地/挑飞期间全队伤害额外加成（连携核爆流）
+  startComboPoints: number; // 开战初始自带连携点（开局起爆流）
+  magicDmgPct: number;      // 魔法攻击伤害与破防加成（奥术破盾流）
 }
 
 export const NO_MODS: BattleMods = {
   atkPct: 0, hpPct: 0, spdPct: 0, dmgTakenPct: 0,
   breakDefDownExtra: 0, breakPowerPct: 0, windowExtra: 0,
   smashMulExtra: 0, entryPowerPct: 0, healOnSmashPct: 0,
+  switchCdReduce: 0, burstCdReset: 0, smashKnockExtra: 0,
+  comboDmgPct: 0, startComboPoints: 0, magicDmgPct: 0,
 };
 
 /** 玩家在当前行动回合可执行的指令 */
@@ -141,6 +151,12 @@ export type Action =
   | { type: 'basic' }
   | { type: 'skill'; skillId: string }
   | { type: 'switch' };
+
+export interface BattleStats {
+  maxHit: number;
+  smashes: number;
+  damageByHero: Record<string, number>;
+}
 
 export interface BattleState {
   tick: number;
@@ -153,4 +169,5 @@ export interface BattleState {
   result: 'ongoing' | 'win' | 'lose';
   mods: BattleMods;           // 遗物修正（爬塔层内生效）
   items: Record<string, number>; // 战斗道具（与RunState共享引用，使用后同步扣除）
+  stats?: BattleStats;        // 本场战绩统计（供结算 MVP 复盘）
 }

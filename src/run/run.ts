@@ -6,28 +6,36 @@ import { PARTY } from '../../config/battle';
 import { ENEMIES } from '../../config/enemies';
 import { POST_BATTLE_HEAL, REVIVE_HP_PCT, TOWER, TOWER_TOTAL, floorEnemy, scaleEnemy } from '../../config/tower';
 import { RELICS, modsOf, rollRewards, type RelicDef } from '../../config/relics';
+import { eventById, rollEvent } from '../../config/events';
 import { createBattle } from '../battle/state';
 import { GOLD_REWARD, itemById } from '../../config/items';
 import { NO_MODS, type BattleMods, type BattleState, type BossConfig, type CharacterConfig } from '../battle/types';
 import { xpForBattle } from '../meta/level';
 
-export type NodeKind = 'fight' | 'elite' | 'rest' | 'treasure' | 'shop' | 'boss';
+export type NodeKind = 'fight' | 'elite' | 'rest' | 'treasure' | 'shop' | 'event' | 'boss';
+
+export const SHOP_RELIC_COST = 70;
+export const SHOP_HEAL_COST = 25;
+export const SHOP_REROLL_COST = 20;
 
 export interface RunState {
   floor: number;               // 当前层（1-based）
   hp: Record<string, number>;  // 我方跨层HP（unitId → HP；战斗初次使用为空=满状态）
   maxHp: Record<string, number>; // 上次战斗后的最大HP（休整按此回复）
   relics: string[];
-  phase: 'map' | 'battle' | 'reward' | 'shop' | 'won' | 'lost';
+  phase: 'map' | 'battle' | 'reward' | 'shop' | 'event' | 'won' | 'lost';
   nodes: NodeKind[];           // 当前层可选路径（phase==='map'时有效）
   node: NodeKind | null;       // 本层已选节点（结算判断精英奖励）
   party: Record<string, CharacterConfig>;
   extraMods: Partial<BattleMods>; // 局外加成（星级等），与遗物修正相加
-  stats: { fights: number; eliteWins: number };
+  stats: { fights: number; eliteWins: number; maxHit?: number; smashes?: number; damageByHero?: Record<string, number> };
   xp: number;                  // 本轮战斗累计经验（结束入档时发给每名英雄）
   gold: number;                // 局内金币（商店消费，Run结束不保留）
   items: Record<string, number>; // 局内道具（战斗中使用）
   shopBought: string[];        // 本次商店已购（每次进店重置，各限购1）
+  shopRelicId?: string | null; // 本次商店上架的专属遗物
+  shopHealed?: boolean;        // 本次商店是否已使用圣泉疗伤
+  activeEventId?: string | null; // 当前触发的圣殿奇遇事件 id
 }
 
 export interface RunOptions {
@@ -42,9 +50,23 @@ export function newRun(opts: RunOptions = {}): RunState {
     floor: 1, hp: {}, maxHp: {}, relics: [], phase: 'map',
     nodes: rollNodes(1, rng), node: null,
     party: opts.party ?? PARTY, extraMods: opts.extraMods ?? {},
-    stats: { fights: 0, eliteWins: 0 }, xp: 0,
+    stats: { fights: 0, eliteWins: 0, maxHit: 0, smashes: 0, damageByHero: {} }, xp: 0,
     gold: 0, items: {}, shopBought: [],
   };
+}
+
+/** 地图内临阵互换两名英雄的站位（槽位与前后卫），方便针对本层敌种临时调阵 */
+export function swapRunParty(run: RunState, idA: string, idB: string): boolean {
+  if (idA === idB) return false;
+  const a = run.party[idA];
+  const b = run.party[idB];
+  if (!a || !b) return false;
+  run.party = {
+    ...run.party,
+    [idA]: { ...a, slot: b.slot, front: b.front },
+    [idB]: { ...b, slot: a.slot, front: a.front },
+  };
+  return true;
 }
 
 /**
@@ -54,7 +76,7 @@ export function newRun(opts: RunOptions = {}): RunState {
 export function rollNodes(floor: number, rng: () => number = Math.random): NodeKind[] {
   if (floor >= TOWER_TOTAL) return ['boss'];
   if (floor <= 1) return ['fight'];
-  const alts: NodeKind[] = ['rest', 'treasure', 'shop'];
+  const alts: NodeKind[] = ['rest', 'treasure', 'shop', 'event'];
   if (!TOWER[floor - 1].elite) alts.push('elite');
   return ['fight', alts[Math.floor(rng() * alts.length)]];
 }
@@ -84,11 +106,17 @@ export function battleOf(run: RunState): BattleState {
   });
 }
 
-export interface NodeOutcome { message: string; relicId?: string; battle: boolean; shop?: boolean }
+export interface NodeOutcome { message: string; relicId?: string; battle: boolean; shop?: boolean; event?: boolean }
+
+function pickShopRelic(run: RunState, rng: () => number = Math.random, excludeId?: string | null): string | null {
+  const pool = RELICS.filter(r => !run.relics.includes(r.id) && r.id !== excludeId);
+  if (pool.length === 0) return null;
+  return pool[Math.floor(rng() * pool.length)].id;
+}
 
 /**
  * 选择本层路径。战斗类节点只切到battle阶段（UI创建战斗）；
- * 休整/宝箱立即结算并推进到下一层地图。
+ * 商店/奇遇切入对应交互阶段；休整/宝箱立即结算并推进到下一层地图。
  */
 export function chooseNode(run: RunState, kind: NodeKind, rng: () => number = Math.random): NodeOutcome | null {
   if (run.phase !== 'map' || !run.nodes.includes(kind)) return null;
@@ -99,8 +127,15 @@ export function chooseNode(run: RunState, kind: NodeKind, rng: () => number = Ma
   }
   if (kind === 'shop') {
     run.shopBought = [];
+    run.shopHealed = false;
+    run.shopRelicId = pickShopRelic(run, rng);
     run.phase = 'shop';
     return { message: '', battle: false, shop: true };
+  }
+  if (kind === 'event') {
+    run.activeEventId = rollEvent(rng).id;
+    run.phase = 'event';
+    return { message: '', battle: false, event: true };
   }
   if (kind === 'rest') {
     healAll(run, 0.25);
@@ -126,8 +161,16 @@ function healAll(run: RunState, pct: number): void {
   }
 }
 
-/** 战斗结算：胜→携带HP并进入奖励/登顶；负→本轮结束。两者都累计经验 */
+/** 战斗结算：胜→携带HP并进入奖励/登顶；负→本轮结束。两者都累计经验与战绩复盘统计 */
 export function settleBattle(run: RunState, s: BattleState): void {
+  if (s.stats) {
+    run.stats.maxHit = Math.max(run.stats.maxHit ?? 0, s.stats.maxHit);
+    run.stats.smashes = (run.stats.smashes ?? 0) + s.stats.smashes;
+    if (!run.stats.damageByHero) run.stats.damageByHero = {};
+    for (const [hid, dmg] of Object.entries(s.stats.damageByHero)) {
+      run.stats.damageByHero[hid] = (run.stats.damageByHero[hid] ?? 0) + dmg;
+    }
+  }
   if (s.result === 'win') {
     run.hp = {};
     run.maxHp = {};
@@ -170,6 +213,99 @@ export function buyItem(run: RunState, itemId: string): boolean {
   run.items[itemId] = (run.items[itemId] ?? 0) + 1;
   run.shopBought.push(itemId);
   return true;
+}
+
+/** 商店直购上架遗物（70G） */
+export function buyShopRelic(run: RunState): string | null {
+  if (run.phase !== 'shop' || !run.shopRelicId) return null;
+  if (run.gold < SHOP_RELIC_COST || run.relics.includes(run.shopRelicId)) return null;
+  const rid = run.shopRelicId;
+  run.gold -= SHOP_RELIC_COST;
+  run.relics.push(rid);
+  run.shopRelicId = null;
+  return rid;
+}
+
+/** 商店圣泉休整（25G → 全队回复 35% HP，每次进店限 1 次） */
+export function buyShopHeal(run: RunState): boolean {
+  if (run.phase !== 'shop' || run.shopHealed || run.gold < SHOP_HEAL_COST) return false;
+  run.gold -= SHOP_HEAL_COST;
+  run.shopHealed = true;
+  healAll(run, 0.35);
+  return true;
+}
+
+/** 商店刷新专属遗物货架（20G） */
+export function rerollShopRelic(run: RunState, rng: () => number = Math.random): boolean {
+  if (run.phase !== 'shop' || run.gold < SHOP_REROLL_COST) return false;
+  const next = pickShopRelic(run, rng, run.shopRelicId);
+  if (!next) return false;
+  run.gold -= SHOP_REROLL_COST;
+  run.shopRelicId = next;
+  return true;
+}
+
+/** 结算圣殿奇遇抉择并推进楼层 */
+export function resolveEventChoice(
+  run: RunState,
+  optionIdx: number,
+  rng: () => number = Math.random,
+): { message: string; relicId?: string } | null {
+  if (run.phase !== 'event' || !run.activeEventId) return null;
+  const ev = eventById(run.activeEventId);
+  const opt = ev?.options[optionIdx];
+  if (!ev || !opt) return null;
+  if (opt.costGold && run.gold < opt.costGold) return null;
+
+  const parts: string[] = [];
+  if (opt.costGold) {
+    run.gold -= opt.costGold;
+    parts.push(`-${opt.costGold}G`);
+  }
+  if (opt.hpDeltaPct && opt.hpDeltaPct > 0) {
+    healAll(run, opt.hpDeltaPct);
+    parts.push(`全队回复 ${Math.round(opt.hpDeltaPct * 100)}% HP`);
+  } else if (opt.hpDeltaPct && opt.hpDeltaPct < 0) {
+    const loss = Math.abs(opt.hpDeltaPct);
+    for (const [id, cfg] of Object.entries(run.party)) {
+      const max = run.maxHp[id] ?? cfg.hp;
+      const cur = run.hp[id] ?? max;
+      run.maxHp[id] = max;
+      run.hp[id] = Math.max(1, Math.round(cur * (1 - loss)));
+    }
+    parts.push(`全队献祭 ${Math.round(loss * 100)}% 当前HP`);
+  }
+  let relicId: string | undefined;
+  if (opt.gainRelic) {
+    const pool = RELICS.filter(r => !run.relics.includes(r.id));
+    if (pool.length > 0) {
+      const r = pool[Math.floor(rng() * pool.length)];
+      run.relics.push(r.id);
+      relicId = r.id;
+      parts.push(`获得遗物「${r.name}」`);
+    } else {
+      run.gold += 50;
+      parts.push('遗物已集齐，折算 +50G');
+    }
+  }
+  if (opt.gainGold) {
+    run.gold += opt.gainGold;
+    parts.push(`+${opt.gainGold}G`);
+  }
+  if (opt.gainItems) {
+    for (const itemId of opt.gainItems) {
+      run.items[itemId] = (run.items[itemId] ?? 0) + 1;
+      const def = itemById(itemId);
+      if (def) parts.push(`「${def.name}」×1`);
+    }
+  }
+  if (opt.gainXp) {
+    run.xp += opt.gainXp;
+    parts.push(`+${opt.gainXp} 经验`);
+  }
+  run.activeEventId = null;
+  advanceFloorInternal(run, rng);
+  return { message: `${ev.title}：${parts.join(' · ')}`, relicId };
 }
 
 /** 离开商店：推进到下一层 */

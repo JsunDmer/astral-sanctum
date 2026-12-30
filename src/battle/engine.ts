@@ -17,14 +17,25 @@ import { traitSum } from './traits';
 export function stepBattle(s: BattleState): void {
   let guard = 0;
   while (s.result === 'ongoing' && s.activeUnitId === null && guard++ < 1000) {
-    const actor = advanceToNextActor(s);
-    comboExpired(s);
-    if (actor === s.boss.cfg.id) {
-      bossTurn(s);
-    } else {
-      s.activeUnitId = actor;
-    }
+    stepOnce(s);
   }
+}
+
+/**
+ * 单步推进到下一个行动事件（玩家行动点 / 执行一次 Boss 回合 / 战斗结束）。
+ * 供前端演出队列在玩家攻击与 Boss 反击之间插入动画停顿与招式播报。
+ */
+export function stepOnce(s: BattleState): 'boss' | 'player' | 'end' {
+  if (s.result !== 'ongoing') return 'end';
+  if (s.activeUnitId !== null) return 'player';
+  const actor = advanceToNextActor(s);
+  comboExpired(s);
+  if (actor === s.boss.cfg.id) {
+    bossTurn(s);
+    return s.result === 'ongoing' ? 'boss' : 'end';
+  }
+  s.activeUnitId = actor;
+  return 'player';
 }
 
 /** Boss回合：执行预告技能，然后轮换预告下一技能（设计文档2.4.3） */
@@ -44,7 +55,8 @@ export function bossTurn(s: BattleState): void {
       const lowHpMul = t.hp / t.maxHp < 0.3 ? 1 + traitSum(t.cfg, 'lowHpDefBoost') : 1;
       const defense = effDef(t, s.tick) * lowHpMul;
       const takenMul = Math.max(0.1, 1 - s.mods.dmgTakenPct - traitSum(t.cfg, 'dmgTakenPct'));
-      const dmg = b.cfg.atk * skill.power * (100 / (100 + defense)) * takenMul;
+      const phaseMul = b.phase === 2 ? 1.18 : 1;
+      const dmg = b.cfg.atk * skill.power * phaseMul * (100 / (100 + defense)) * takenMul;
       t.hp = Math.max(0, t.hp - dmg);
       addLog(s, `Boss「${skill.name}」命中 ${t.cfg.name}，造成 ${Math.round(dmg)} 伤害`, 'boss');
       if (t.hp <= 0) killUnit(s, t);
@@ -57,7 +69,7 @@ export function bossTurn(s: BattleState): void {
 }
 
 /** 单体目标取HP比例最低的前卫（demo简化AI，可预测便于玩家决策） */
-function weakestFront(s: BattleState): Unit | undefined {
+export function weakestFront(s: BattleState): Unit | undefined {
   const alive = fronts(s).filter(u => u.alive);
   return alive.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
 }

@@ -2,16 +2,70 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <title>素质四连 Demo</title>
+  <title>星穹圣殿 — ASTRAL SANCTUM</title>
   <style>
-    body { margin: 0; background: #05070c; color: #d8dbe2; font-family: "PingFang SC", sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
-    canvas { background: #0b0e14; max-width: 100vw; max-height: calc(100vh - 40px); aspect-ratio: 16/9; width: min(1280px, 100vw); image-rendering: pixelated; box-shadow: 0 0 80px rgba(232,179,75,0.06); }
-    #help { font-size: 12px; color: #5a6070; margin: 8px 0; letter-spacing: 1px; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 50% 45%, #12151f 0%, #05070c 78%);
+      color: #e8e1d4;
+      font-family: "Noto Serif SC", "Songti SC", "PingFang SC", serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+      user-select: none;
+    }
+    #stage-wrap {
+      position: relative;
+      width: min(1280px, 100vw);
+      aspect-ratio: 16 / 9;
+      max-height: calc(100vh - 38px);
+      overflow: hidden;
+      border-radius: 4px;
+      box-shadow:
+        0 0 0 1px rgba(232, 188, 102, 0.22),
+        0 24px 80px rgba(0, 0, 0, 0.78),
+        0 0 90px rgba(232, 179, 75, 0.08);
+      background: #080a10;
+    }
+    #stage-wrap canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #stage3d { image-rendering: auto; z-index: 1; }
+    #fx-layer { image-rendering: auto; z-index: 2; pointer-events: none; }
+    #ui-root {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1280px;
+      height: 720px;
+      transform-origin: top left;
+      z-index: 3;
+      pointer-events: none;
+    }
+    #help {
+      font-size: 11px;
+      color: #6b7285;
+      margin: 8px 0 4px;
+      letter-spacing: 1px;
+      font-family: "PingFang SC", -apple-system, sans-serif;
+    }
   </style>
 </head>
 <body>
-  <canvas id="game" width="1280" height="720"></canvas>
-  <div id="help">Enter 确认 · Esc 返回 · 战斗：1/2/3 技能 · A 普攻 · S 切换 · 4/5/6 道具 · M 音效 — 鼠标可完成全部操作</div>
+  <div id="stage-wrap">
+    <canvas id="stage3d" width="1280" height="720"></canvas>
+    <canvas id="fx-layer" width="1280" height="720"></canvas>
+    <div id="ui-root"></div>
+  </div>
+  <div id="help">Enter 确认 · Esc 返回 · 战斗：1/2/3 技能 · A 普攻 · S 切换 · 4/5/6 道具 · M 音效 — 全程支持鼠标交互</div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

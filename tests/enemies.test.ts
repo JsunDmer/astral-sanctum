@@ -29,14 +29,28 @@ describe('敌种韧性剖面', () => {
     expect(smashMulOf(s)).toBe(2.2);
   });
 
-  it('灵体型：破防免疫，破防值不累积且无法开启连携', () => {
+  it('灵体型：物理破防免疫，魔法/星辉攻击可双倍累积破防并开启完整四连', () => {
     const s = battle(ENEMIES.wraith);
-    addBreakPower(s, 3.0);
-    addBreakPower(s, 3.0);
+    addBreakPower(s, 3.0, false);
     expect(s.boss.accum.break).toBe(0);
     expect(s.boss.comboState).toBe('none');
-    expect(nextAdvanceableStage(s.boss)).toBeUndefined();
-    expect(tryComboAdvance(s, 'topple', 999)).toBe(false);
+    expect(nextAdvanceableStage(s.boss)).toBe('break');
+    // 魔法攻击 1.0 倍率 → 双倍破防 = 200 ≥ 180 → 立即破防！
+    addBreakPower(s, 1.0, true);
+    expect(s.boss.comboState).toBe('break');
+    expect(tryComboAdvance(s, 'topple', 999)).toBe(true);
+    expect(s.boss.comboState).toBe('topple');
+  });
+
+  it('关底 Boss 50% 血量触发二阶段觉醒（速度×1.25）', () => {
+    const s = battle(ENEMIES.abyssLord);
+    expect(s.boss.phase).toBe(1);
+    s.boss.hp = Math.round(s.boss.maxHp * 0.45);
+    // 走一次正常伤害判定（模拟战斗推进触发 checkResult）
+    s.activeUnitId = 'swordsman';
+    autoPlayerAction(s, 'swordsman');
+    expect(s.boss.phase).toBe(2);
+    expect(s.boss.spdMul).toBeGreaterThanOrEqual(1.25);
   });
 
   it('普通/重甲型：推进路线完整 break→topple→launch→smash', () => {

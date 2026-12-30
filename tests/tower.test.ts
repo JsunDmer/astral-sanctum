@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { ENEMIES } from '../config/enemies';
 import { TOWER, TOWER_TOTAL, floorEnemy, scaleEnemy } from '../config/tower';
 import { RELICS, modsOf, rollRewards } from '../config/relics';
+import { NO_MODS } from '../src/battle/types';
 
 describe('爬塔难度曲线', () => {
   it('按文档6.2公式缩放：HP×(1+0.18n)、攻×(1+0.08n)、防×(1+0.06n)、韧性×(1+0.05n)', () => {
@@ -48,19 +49,17 @@ describe('遗物系统', () => {
     expect(mods.hpPct).toBe(0);
   });
 
-  it('14件遗物：前10件各挂一个互不重复的修正字段（覆盖全部BattleMods），扩展件为字段组合', () => {
-    const fields = new Set<string>();
-    RELICS.slice(0, 10).forEach(r => {
-      for (const k of Object.keys(r.apply)) {
-        expect(fields.has(k), `字段重复: ${k}`).toBe(false);
-        fields.add(k);
-      }
-    });
-    expect(fields.size).toBe(10);
-    expect(RELICS).toHaveLength(14);
+  it('26件遗物：所有修正字段均落在 BattleMods 中且覆盖全部质变流派字段', () => {
+    const validKeys = new Set(Object.keys(NO_MODS));
+    const covered = new Set<string>();
+    expect(RELICS).toHaveLength(26);
     for (const r of RELICS) {
-      for (const k of Object.keys(r.apply)) expect(fields.has(k), `未知字段: ${k}`).toBe(true);
+      for (const k of Object.keys(r.apply)) {
+        expect(validKeys.has(k), `未知字段: ${k}`).toBe(true);
+        covered.add(k);
+      }
     }
+    expect(covered.size).toBe(validKeys.size);
   });
 
   it('三选一：不包含已拥有遗物、返回3张不重复', () => {

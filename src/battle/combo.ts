@@ -45,18 +45,25 @@ export function breakPowerOf(power: number): number {
 /**
  * 攻击类行动命中后调用：按威力累积破防值。
  * 仅在未破防时累积；免疫期韧性+50%（设计文档2.2.3）。
+ * 灵体型（magicBreakOnly）：免疫物理破防，但魔法/星辉攻击可造成 200% 破防效率！
  */
-export function addBreakPower(s: BattleState, power: number): void {
+export function addBreakPower(s: BattleState, power: number, isMagic = false): void {
   if (power <= 0) return;
   const b = s.boss;
   if (b.comboState !== 'none') return;
-  if (isStageImmune(b.cfg, 'break')) return; // 灵体型：破防免疫，防御恒定
+  if (isStageImmune(b.cfg, 'break')) return;
+  if (b.cfg.magicBreakOnly && !isMagic) {
+    addLog(s, '灵体免疫物理破防（需魔法或星辉攻击破盾）', 'combo');
+    return;
+  }
 
   const immune = s.tick < b.immuneUntil;
   const tough = b.cfg.toughness.break * (immune ? 1 + COMBO.immunityToughBonus : 1);
-  b.accum.break += Math.round(breakPowerOf(power) * (1 + s.mods.breakPowerPct));
+  const magicMul = b.cfg.magicBreakOnly && isMagic ? 2.0 : 1.0;
+  const modMul = 1 + s.mods.breakPowerPct + (isMagic ? s.mods.magicDmgPct * 0.5 : 0);
+  b.accum.break += Math.round(breakPowerOf(power) * magicMul * modMul);
   if (b.accum.break < tough) {
-    addLog(s, `破防值累积 ${Math.round(b.accum.break)}/${Math.round(tough)}`, 'combo');
+    addLog(s, `${b.cfg.magicBreakOnly ? '✦ 魔攻破防 ' : '破防值累积 '}${Math.round(b.accum.break)}/${Math.round(tough)}`, 'combo');
     return;
   }
   b.accum.break = 0;
@@ -95,19 +102,20 @@ export function tryComboAdvance(s: BattleState, tag: ComboTag, power: number): b
   b.accum[tag] = 0;
 
   if (tag === 'smash') {
-    // 落地追击：瞬时爆发后清零，进入免疫期与力竭（2.2.3）
+    // 落地追击：瞬时爆发后清零，进入免疫期与力竭（2.2.3）；冰霜追击遗物额外击退与延长力竭
     b.comboState = 'none'; b.comboUntil = 0;
     b.frozen = false;
-    b.gauge = Math.max(0, b.gauge - COMBO.smashKnockback);
+    b.gauge = Math.max(0, b.gauge - COMBO.smashKnockback - s.mods.smashKnockExtra);
     b.immuneUntil = s.tick + COMBO.immunityDuration;
-    b.exhaustUntil = s.tick + COMBO.exhaustDuration;
+    b.exhaustUntil = s.tick + COMBO.exhaustDuration + (s.mods.smashKnockExtra > 0 ? 12 : 0);
     s.comboPoints = Math.min(RULES.comboPointsMax, s.comboPoints + 1);
+    if (s.stats) s.stats.smashes += 1;
     if (s.mods.healOnSmashPct > 0) {
       for (const u of s.units) {
         if (u.alive) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * s.mods.healOnSmashPct);
       }
     }
-    addLog(s, '💥 素质四连完成！落地追击！Boss力竭，获得1连携点', 'combo');
+    addLog(s, '💥 四重连携完成！落地追击！Boss力竭，获得1连携点', 'combo');
     return true;
   }
 
@@ -145,10 +153,11 @@ export function bossEffectiveDef(s: BattleState): number {
   return b.cfg.def * Math.max(0, mul);
 }
 
-/** Boss受伤倍率：倒地+20%，挑飞再+50%（乘算） */
+/** Boss受伤倍率：倒地+20%，挑飞再+50%（乘算），连携窗口再叠加遗物 comboDmgPct */
 export function bossDamageTakenMul(s: BattleState): number {
   const st = s.boss.comboState;
   let mul = 1;
+  if (st !== 'none' && s.mods.comboDmgPct > 0) mul *= 1 + s.mods.comboDmgPct;
   if (st === 'topple' || st === 'launch') mul *= 1 + COMBO.toppleDmgUp;
   if (st === 'launch') mul *= 1 + COMBO.launchDmgUp;
   return mul;

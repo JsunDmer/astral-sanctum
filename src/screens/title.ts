@@ -35,16 +35,21 @@ export function drawTitle(ctx: CanvasRenderingContext2D, save: MetaSave, now: nu
     }
   });
 
-  // 标题
+  // 标题（带柔和深色投影，在明亮黄昏石殿上依然清晰锐利）
+  ctx.save();
+  ctx.shadowColor = 'rgba(12, 8, 6, 0.85)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 3;
   ctx.font = `bold 78px ${SERIF}`;
   ctx.fillStyle = GOLD;
   ctx.fillText('素 质 四 连', VIEW_W / 2, 258);
   ctx.font = `13px ${MONO}`;
-  ctx.fillStyle = 'rgba(232,179,75,0.5)';
+  ctx.fillStyle = 'rgba(255,232,178,0.82)';
   ctx.fillText('C H A I N   O F   F O U R', VIEW_W / 2, 292);
   ctx.font = `15px ${SERIF}`;
-  ctx.fillStyle = DIM;
+  ctx.fillStyle = '#efe6d5';
   ctx.fillText('遗 迹 爬 塔', VIEW_W / 2, 322);
+  ctx.restore();
 
   if (!helpOpen) {
     button(ctx, VIEW_W / 2 - 140, 424, 280, 58, '进入游戏', '按 Enter 开始冒险', { primary: true });
@@ -53,13 +58,14 @@ export function drawTitle(ctx: CanvasRenderingContext2D, save: MetaSave, now: nu
     hits.push({ x: VIEW_W / 2 - 140, y: 498, w: 280, h: 42, id: 'help' });
   }
 
-  // 存档摘要
+  // 存档摘要（暖白字 + 暗底胶囊，确保在阳光石砖上清晰可读）
+  const summaryText = `最佳到达 第 ${save.bestFloor} 层 · 登顶 ${save.clears} 次 · 星尘 ${save.dust}`;
   ctx.font = `12px ${SERIF}`;
-  ctx.fillStyle = FAINT;
-  ctx.fillText(
-    `最佳到达 第 ${save.bestFloor} 层 · 登顶 ${save.clears} 次 · 星尘 ${save.dust}`,
-    VIEW_W / 2, 640,
-  );
+  const sw = ctx.measureText(summaryText).width + 28;
+  panel(ctx, VIEW_W / 2 - sw / 2, 622, sw, 26, 0.72);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = TEXT;
+  ctx.fillText(summaryText, VIEW_W / 2, 639);
   footer(ctx, 'Enter 进入 · 鼠标点击操作');
 
   if (helpOpen) {

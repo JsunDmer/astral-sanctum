@@ -1,3 +1,20 @@
 node_modules/
 dist/
 .DS_Store
+
+# 本地环境变量与密钥（示例配置仍可公开）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# 测试、编辑器与构建缓存
+.cache/
+.vite/
+coverage/
+test-results/
+playwright-report/
+*.log

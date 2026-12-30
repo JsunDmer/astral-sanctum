@@ -20,11 +20,33 @@ export interface MetaSave {
   relicsSeen: string[];
   enemiesSeen: string[];
   partyOrder: string[];         // 前3=前卫，后3=后备
+  milestones?: string[];        // 已领取的一次性成长里程碑
+  pity?: number;                // 抽卡 SSR 保底累计计数（满 30 抽必出 SSR）
 }
 
 export const SAVE_KEY = 'sizilian.meta.v1';
+export const RUN_SAVE_KEY = 'sizilian.run.v1';
 export const STAR_MAX = 5;
 const INITIAL_DUST = 120;
+
+export const MILESTONES: Record<string, { title: string; dust: number }> = {
+  first_smash: { title: '首次达成「四重连携」', dust: 25 },
+  floor_5: { title: '首次突破第 5 层', dust: 30 },
+  floor_10: { title: '首次突破第 10 层', dust: 45 },
+  floor_15: { title: '首次突破第 15 层', dust: 60 },
+  floor_20: { title: '首次登顶第 20 层', dust: 100 },
+};
+
+/** 领取一次性成长里程碑星尘赏金（重复调用返回 null） */
+export function claimMilestone(save: MetaSave, id: string): { title: string; dust: number } | null {
+  const def = MILESTONES[id];
+  if (!def) return null;
+  if (!save.milestones) save.milestones = [];
+  if (save.milestones.includes(id)) return null;
+  save.milestones.push(id);
+  save.dust += def.dust;
+  return def;
+}
 
 /** 默认编队：沿用PARTY的键序（剑士/格斗/枪兵前卫，重装/治疗/法师后备） */
 export function defaultOrder(): string[] {
@@ -37,6 +59,7 @@ export function defaultSave(): MetaSave {
   return {
     version: 1, dust: INITIAL_DUST, bestFloor: 0, clears: 0, runs: 0, pulls: 0,
     stars, levels: {}, classes: {}, relicsSeen: [], enemiesSeen: [], partyOrder: defaultOrder(),
+    milestones: [],
   };
 }
 
@@ -80,10 +103,54 @@ export function writeSave(save: MetaSave, store: KVStore | null = browserStore()
 export function resetSave(store: KVStore | null = browserStore()): MetaSave {
   try {
     store?.removeItem(SAVE_KEY);
+    store?.removeItem(RUN_SAVE_KEY);
   } catch {
     // 忽略
   }
   return defaultSave();
+}
+
+/** 持久化当前进行中的爬塔 Run（用于刷新页面断点续玩） */
+export function saveActiveRun(run: RunState, store: KVStore | null = browserStore()): void {
+  if (run.phase === 'won' || run.phase === 'lost') {
+    clearActiveRun(store);
+    return;
+  }
+  try {
+    // 战斗中退出回到进入该层前的地图状态，避免半截战局状态不一致
+    const snap: RunState = run.phase === 'battle'
+      ? { ...run, phase: 'map', node: null }
+      : run;
+    store?.setItem(RUN_SAVE_KEY, JSON.stringify(snap));
+  } catch {
+    // 忽略隐私模式配额错误
+  }
+}
+
+/** 读取上次未完成的爬塔 Run */
+export function loadActiveRun(store: KVStore | null = browserStore()): RunState | null {
+  if (!store) return null;
+  try {
+    const raw = store.getItem(RUN_SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as RunState;
+    if (!parsed || typeof parsed.floor !== 'number' || !Array.isArray(parsed.nodes) || !parsed.party) {
+      return null;
+    }
+    if (parsed.phase !== 'map' && parsed.phase !== 'shop' && parsed.phase !== 'event') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/** 清除进行中的爬塔缓存（结算或主动放弃时调用） */
+export function clearActiveRun(store: KVStore | null = browserStore()): void {
+  try {
+    store?.removeItem(RUN_SAVE_KEY);
+  } catch {
+    // 忽略
+  }
 }
 
 /** 编队合法性：去重、保序、补齐缺失英雄，固定6人 */

@@ -11,11 +11,11 @@ import type { NodeKind, RunState } from '../run/run';
 import type { MetaSave } from '../meta/save';
 
 const NODE_ACCENT: Record<NodeKind, string> = {
-  fight: GOLD, elite: RED, rest: GREEN, treasure: PURPLE, shop: '#e0a44e', boss: RED,
+  fight: GOLD, elite: RED, rest: GREEN, treasure: PURPLE, shop: '#e0a44e', event: '#42e2cc', boss: RED,
 };
 
 const NODE_TITLE: Record<NodeKind, string> = {
-  fight: '战 斗', elite: '精 英 战', rest: '休 整', treasure: '宝 箱', shop: '商 店', boss: '塔 顶 决 战',
+  fight: '战 斗', elite: '精 英 战', rest: '休 整', treasure: '宝 箱', shop: '商 店', event: '圣 殿 奇 遇', boss: '塔 顶 决 战',
 };
 
 export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, save: MetaSave, now: number): Hit[] {
@@ -202,6 +202,8 @@ function nodeLines(run: RunState, kind: NodeKind): string[] {
       return ['遗迹宝箱', '随机获得一件遗物', '无战斗 · 直接前进', '可能开出核心遗物'];
     case 'shop':
       return ['补给商人', '用金币购买战斗道具', '无战斗 · 直接前进', `持有金币 ${run.gold}`];
+    case 'event':
+      return ['圣殿奇遇', '高风险高收益的命运抉择', '无战斗 · 直接前进', '可能获得遗物/金币'];
     case 'boss':
       return [`${fightName}`, '最终试炼 · 击破即登顶', '登顶额外 +20 星尘', '最后一战'];
   }

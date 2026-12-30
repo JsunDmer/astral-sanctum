@@ -46,8 +46,8 @@ export const ENEMIES: Record<string, BossConfig> = {
     id: 'wraith', name: '怨灵', title: '不散的执念', color: '#8ab8d8',
     profile: 'spirit', hue: 180,
     spd: 110, hp: 3800, atk: 150, def: 90, res: 60,
-    toughness: { break: 0, topple: 60, launch: 100, smash: 120 },
-    comboImmune: ['break'],
+    toughness: { break: 180, topple: 65, launch: 100, smash: 120 },
+    magicBreakOnly: true,
     skills: [
       { id: 'wraBolt', name: '怨念弹', power: 1.0, target: 'single', delay: 0, desc: '单体攻击' },
       { id: 'wraSiphon', name: '噬魂', power: 0.55, target: 'all', delay: -150, desc: '全体攻击' },
@@ -91,8 +91,8 @@ export const ENEMIES: Record<string, BossConfig> = {
     id: 'lich', name: '巫妖', title: '不灭的施法者', color: '#9a6ee0',
     profile: 'spirit', hue: 210,
     spd: 100, hp: 4600, atk: 172, def: 70, res: 85,
-    toughness: { break: 0, topple: 70, launch: 110, smash: 130 },
-    comboImmune: ['break'],
+    toughness: { break: 220, topple: 70, launch: 110, smash: 130 },
+    magicBreakOnly: true,
     skills: [
       { id: 'lichBolt', name: '暗蚀', power: 1.1, target: 'single', delay: 0, desc: '暗影单体攻击' },
       { id: 'lichCurse', name: '枯萎诅咒', power: 0.6, target: 'all', delay: -150, desc: '全体攻击' },

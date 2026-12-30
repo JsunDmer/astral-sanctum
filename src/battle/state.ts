@@ -49,16 +49,18 @@ export function createBattle(
     immuneUntil: 0, exhaustUntil: 0, defBuffUntil: 0,
     nextSkillIdx: 0,
     frozen: false,
+    phase: 1,
   };
   return {
     tick: 0, units, boss,
     activeUnitId: null,
     slotSwitchReadyAt: [0, 0, 0],
-    comboPoints: 0,
+    comboPoints: Math.min(RULES.comboPointsMax, Math.max(0, Math.round(mods.startComboPoints))),
     log: [{ tick: 0, text: `遭遇 ${bossCfg.name}！`, kind: 'system' }],
     result: 'ongoing',
     mods,
     items: init.items ?? {},
+    stats: { maxHit: 0, smashes: 0, damageByHero: {} },
   };
 }
 
@@ -96,8 +98,23 @@ export function effAtk(u: Unit, tick: number): number {
   return u.cfg.atk * (1 + pct);
 }
 
-/** 胜负判定：Boss归零=胜；6人全灭=败（设计文档2.4.5） */
+/** 关底 / 中 Boss 50% HP 二阶段觉醒配置 */
+export const BOSS_PHASE2: Record<string, { title: string; cry: string; color: string }> = {
+  colossus:  { title: '远古核心过载', cry: '熔炉重燃，石殿震颤！', color: '#f0a848' },
+  ironGuard: { title: '血誓铁壁解放', cry: '黑铁沸腾，绝不后退半步！', color: '#ff5c5c' },
+  lavaGolem: { title: '地脉岩浆暴走', cry: '地核崩裂，焦土吞噬一切！', color: '#ff6e38' },
+  abyssLord: { title: '深渊蚀日降临', cry: '星穹熄灭，迎接永夜终局！', color: '#e04ca0' },
+};
+
+/** 胜负判定与关底 Boss 50% 血量二阶段觉醒 */
 export function checkResult(s: BattleState): void {
   if (s.boss.hp <= 0) { s.result = 'win'; addLog(s, '胜利！Boss被击败', 'system'); return; }
-  if (s.units.every(u => !u.alive)) { s.result = 'lose'; addLog(s, '全灭……挑战失败', 'system'); }
+  if (s.units.every(u => !u.alive)) { s.result = 'lose'; addLog(s, '全灭……挑战失败', 'system'); return; }
+  const b = s.boss;
+  const p2 = BOSS_PHASE2[b.cfg.id];
+  if (p2 && (b.phase ?? 1) === 1 && b.hp <= b.maxHp * 0.5) {
+    b.phase = 2;
+    b.spdMul = Math.max(b.spdMul, 1.25);
+    addLog(s, `🔥 二阶段觉醒「${p2.title}」！${p2.cry}（速度×1.25 · 攻击+18%）`, 'boss');
+  }
 }

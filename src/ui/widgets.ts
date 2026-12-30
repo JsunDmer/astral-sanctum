@@ -3,7 +3,6 @@
  * 视觉语言与战斗HUD一致（烛金衬线 + 暗底细描边）。
  */
 import { VIEW_W, VIEW_H } from './stage';
-import { drawCandleLight, drawVignette, Dust, type SceneLayers } from './scene';
 
 export const SERIF = '"Noto Serif SC", "Songti SC", "STSong", serif';
 export const MONO = '"SF Mono", Menlo, monospace';
@@ -49,21 +48,6 @@ export function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: 
     ctx.lineWidth = 1;
     ctx.stroke();
   }
-}
-
-const shellDust = new Dust();
-let shellLast = 0;
-
-/** 外壳背景：远景+中景+烛光+浮尘+暗角（不含舞台与单位） */
-export function drawShellBackdrop(ctx: CanvasRenderingContext2D, scene: SceneLayers, now: number): void {
-  const dt = Math.min(0.05, now - shellLast || 0.016);
-  shellLast = now;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(scene.far, 0, 0);
-  ctx.drawImage(scene.mid, 0, 0);
-  drawCandleLight(ctx, now);
-  shellDust.draw(ctx, dt);
-  drawVignette(ctx);
 }
 
 /** 顶部页头：暗条 + 中央衬线标题 + 右侧星尘徽章；返回hits由页面自行加 */
@@ -155,10 +139,14 @@ export function stars(ctx: CanvasRenderingContext2D, x: number, y: number, n: nu
 
 /** 底部提示行 */
 export function footer(ctx: CanvasRenderingContext2D, text: string): void {
+  ctx.save();
   ctx.font = `12px ${SERIF}`;
-  ctx.fillStyle = FAINT;
   ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(8,6,4,0.9)';
+  ctx.shadowBlur = 6;
+  ctx.fillStyle = 'rgba(236,228,210,0.78)';
   ctx.fillText(text, VIEW_W / 2, VIEW_H - 22);
+  ctx.restore();
   ctx.textAlign = 'left';
 }
 

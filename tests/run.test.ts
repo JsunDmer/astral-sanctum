@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode, rollNodes, skipReward } from '../src/run/run';
+import {
+  newRun, battleOf, settleBattle, currentRewards, advanceFloor, chooseNode, rollNodes, skipReward,
+  buyShopRelic, buyShopHeal, rerollShopRelic, resolveEventChoice, SHOP_RELIC_COST, SHOP_HEAL_COST, SHOP_REROLL_COST,
+} from '../src/run/run';
 import { stepBattle, autoPlayerAction } from '../src/battle/engine';
 import { unitById } from '../src/battle/state';
 import { tryComboAdvance } from '../src/battle/combo';
@@ -100,7 +103,7 @@ describe('路径节点', () => {
       const nodes = rollNodes(f, () => 0.99);
       expect(nodes[0]).toBe('fight');
       expect(nodes).toHaveLength(2);
-      expect(['elite', 'rest', 'treasure', 'shop']).toContain(nodes[1]);
+      expect(['elite', 'rest', 'treasure', 'shop', 'event']).toContain(nodes[1]);
     }
   });
 
@@ -187,5 +190,48 @@ describe('路径节点', () => {
       }
       expect(['won', 'lost']).toContain(run.phase);
     }
+  });
+
+  it('遗物池扩容至 26 件，质变遗物（开局连携点）即时生效', () => {
+    expect(RELICS.length).toBeGreaterThanOrEqual(26);
+    const run = newRun();
+    run.relics.push('celestialWatch');
+    chooseNode(run, 'fight');
+    const s = battleOf(run);
+    expect(s.comboPoints).toBe(1);
+  });
+
+  it('圣殿奇遇节点：进入 event 阶段并可完成抉择推进下一层', () => {
+    const run = newRun();
+    run.floor = 3;
+    run.nodes = ['fight', 'event'];
+    const out = chooseNode(run, 'event', () => 0)!;
+    expect(out.event).toBe(true);
+    expect(run.phase).toBe('event');
+    expect(run.activeEventId).toBeTruthy();
+    const res = resolveEventChoice(run, 1)!; // 第2个选项无金币门槛
+    expect(res.message.length).toBeGreaterThan(0);
+    expect(run.phase).toBe('map');
+    expect(run.floor).toBe(4);
+  });
+
+  it('商店升级：支持刷新专属遗物、直购镇店遗物与圣泉休整', () => {
+    const run = newRun();
+    run.floor = 4;
+    run.gold = SHOP_RELIC_COST + SHOP_HEAL_COST + SHOP_REROLL_COST + 10;
+    run.hp = { swordsman: 500 };
+    run.maxHp = { swordsman: 1600 };
+    run.nodes = ['fight', 'shop'];
+    chooseNode(run, 'shop', () => 0);
+    const firstRelic = run.shopRelicId;
+    expect(firstRelic).toBeTruthy();
+    expect(rerollShopRelic(run, () => 0.5)).toBe(true);
+    expect(run.shopRelicId).not.toBe(firstRelic);
+    const bought = buyShopRelic(run);
+    expect(bought).toBeTruthy();
+    expect(run.relics).toContain(bought);
+    expect(buyShopHeal(run)).toBe(true);
+    expect(run.hp.swordsman).toBeGreaterThan(500);
+    expect(buyShopHeal(run)).toBe(false); // 单次进店限1次
   });
 });
