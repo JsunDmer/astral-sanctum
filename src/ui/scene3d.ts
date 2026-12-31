@@ -12,6 +12,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CAMERA, CHAR_H, BOSS_H, VIEW_H, VIEW_W, worldOf, type World } from './stage';
 import { createPixelTextures } from './textures';
 import { buildTempleStage, type StageWorld } from './stage3d';
@@ -63,7 +64,7 @@ export interface Stage3D {
     cue?: CameraCue,
   ): void;
   /** 外壳界面背景：慢速电影巡航镜头 + 圣殿待机小队 */
-  renderBackdrop(now: number, partyIds?: string[]): void;
+  renderBackdrop(now: number, partyIds?: string[], showcase?: boolean): void;
   /** 触发真 3D 空间战斗特效 */
   spawnVfx(kind: VfxKind, pos: World, now: number, colorHex?: number): void;
   /** 清理残留 3D 特效（切入新战斗时调用） */
@@ -76,7 +77,7 @@ export interface Stage3D {
 }
 
 /** 泛光参数：只让夕阳高光、火盆火焰、体积光与技能光效泛出暖辉 */
-const BLOOM = { strength: 0.42, radius: 0.55, threshold: 0.72 };
+const BLOOM = { strength: 0.3, radius: 0.48, threshold: 0.82 };
 const SHEET: Record<'char' | 'boss' | 'single', Sheet> = {
   char: { cols: 6, rows: 18 },
   boss: { cols: 5, rows: 5 },
@@ -94,7 +95,7 @@ const TiltShiftDofShader = {
     uResolution: { value: new THREE.Vector2(VIEW_W, VIEW_H) },
     uFocusY: { value: 0.42 },      // UV.y (0=底, 1=顶)：角色脚底~身体集中在 0.28..0.60
     uFocusBand: { value: 0.19 },   // 清晰焦带半宽
-    uMaxBlur: { value: 2.6 },      // 最大虚化像素半径
+    uMaxBlur: { value: 1.8 },      // 最大虚化像素半径
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -152,24 +153,30 @@ interface Build {
   disposer: { dispose(): void }[];
 }
 
-function build(
+async function build(
   canvas: HTMLCanvasElement,
   chars: Record<string, HTMLImageElement>,
   boss: HTMLImageElement,
   enemySprites: Record<string, HTMLImageElement> = {},
-): Build {
+): Promise<Build> {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(VIEW_W, VIEW_H, false);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 0.88;
 
   const scene = new THREE.Scene();
   // 暖暮琥珀大气底色与远景薄雾（与天空地平线无缝融为一体，不再是纯黑死洞）
   scene.background = new THREE.Color(0x2b2434);
   scene.fog = new THREE.FogExp2(0x7c5b52, 0.0145);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const environment = pmrem.fromScene(room, 0.04);
+  scene.environment = environment.texture;
+  scene.environmentIntensity = 0.24;
+  room.dispose();
 
   const camera = new THREE.PerspectiveCamera(CAMERA.fov, VIEW_W / VIEW_H, 0.2, 120);
   camera.position.set(CAMERA.pos.x, CAMERA.pos.y, CAMERA.pos.z);
@@ -178,10 +185,10 @@ function build(
 
   const root = new THREE.Group();
   scene.add(root);
-  const disposer: { dispose(): void }[] = [];
+  const disposer: { dispose(): void }[] = [environment, pmrem];
 
   const tex = createPixelTextures(disposer);
-  const world = buildTempleStage(root, tex, disposer);
+  const world = await buildTempleStage(root, tex, disposer);
   const lighting = createLighting(scene, world.braziers, tex, disposer);
   const vfx = createVfx3D(scene, tex.softGlow);
 
@@ -226,13 +233,13 @@ const BACKDROP_SLOTS: { anchor: World; facing: 1 | -1 }[] = [
 ];
 const IDLE_ANIM: RowedAnim = { row: 2, frames: 4, fps: 6, loop: true };
 
-export function createStage3D(
+export async function createStage3D(
   canvas: HTMLCanvasElement,
   chars: Record<string, HTMLImageElement>,
   boss: HTMLImageElement,
   enemySprites: Record<string, HTMLImageElement> = {},
-): Stage3D {
-  const b = build(canvas, chars, boss, enemySprites);
+): Promise<Stage3D> {
+  const b = await build(canvas, chars, boss, enemySprites);
 
   // 动态镜头平滑状态
   const curPos = new THREE.Vector3(CAMERA.pos.x, CAMERA.pos.y, CAMERA.pos.z);
@@ -345,7 +352,7 @@ export function createStage3D(
       b.composer.render();
     },
 
-    renderBackdrop(now, partyIds): void {
+    renderBackdrop(now, partyIds, showcase = false): void {
       const dt = stepTime(now);
       b.world.update(now);
       b.lighting.update(now, dt);
@@ -353,11 +360,21 @@ export function createStage3D(
 
       // 外壳界面慢速电影巡航镜头：缓慢大弧度摇镜展示黄昏遗迹大殿的三维立体感
       const orbitX = Math.sin(now * 0.22) * 2.1 + pointerX * 0.7;
-      const orbitY = CAMERA.pos.y - 0.55 + Math.sin(now * 0.31) * 0.28 - pointerY * 0.3;
-      const orbitZ = CAMERA.pos.z - 0.8 + Math.cos(now * 0.18) * 0.9;
+      const orbitY = CAMERA.pos.y + 0.25 + Math.sin(now * 0.31) * 0.28 - pointerY * 0.3;
+      const orbitZ = CAMERA.pos.z + 1.2 + Math.cos(now * 0.18) * 0.9;
 
-      targetPos.set(orbitX, orbitY, orbitZ);
-      targetLook.set(Math.sin(now * 0.16) * 0.7, 1.15, -2.4);
+      if (showcase) {
+        const angle = Math.sin(now * 0.18) * 0.26 + pointerX * 0.16;
+        targetPos.set(
+          Math.sin(angle) * 17.2,
+          7.4 + Math.sin(now * 0.24) * 0.55 - pointerY * 0.9,
+          Math.cos(angle) * 17.2 - 1.2,
+        );
+        targetLook.set(0, 1.35, -1.9);
+      } else {
+        targetPos.set(orbitX, orbitY, orbitZ);
+        targetLook.set(Math.sin(now * 0.16) * 0.7, 1.15, -2.4);
+      }
 
       const smooth = 1 - Math.exp(-dt * 2.5);
       curPos.lerp(targetPos, smooth);

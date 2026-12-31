@@ -43,12 +43,16 @@ const ENEMY_IDS = Object.keys(ENEMIES);
 const ASSET_MAP: Record<string, string> | undefined =
   (globalThis as { __ASSETS__?: Record<string, string> }).__ASSETS__;
 
+export function assetUrl(src: string): string {
+  return ASSET_MAP?.[src] ?? src;
+}
+
 function load(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`素材加载失败: ${src}`));
-    img.src = ASSET_MAP?.[src] ?? src;
+    img.src = assetUrl(src);
   });
 }
 

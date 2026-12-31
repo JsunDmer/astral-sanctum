@@ -74,6 +74,7 @@ let portraits: PortraitCache | null = null;
 let stageReady = false;
 let screen: Screen = 'title';
 let helpOpen = false;
+let showcaseOpen = false;
 let run: RunState | null = null;
 let state: BattleState | null = null;
 let rewards: RelicDef[] = [];
@@ -670,7 +671,9 @@ function cycleHero(dir: number): void {
 }
 
 function handleAction(id: string): void {
-  if (id === 'enter') { screen = 'hub'; syncAtmosphere(); markUiDirty(); return; }
+  if (id === 'enter') { showcaseOpen = false; screen = 'hub'; syncAtmosphere(); markUiDirty(); return; }
+  if (id === 'showcase') { showcaseOpen = true; helpOpen = false; markUiDirty(); return; }
+  if (id === 'closeShowcase') { showcaseOpen = false; markUiDirty(); return; }
   if (id === 'help') { helpOpen = true; markUiDirty(); return; }
   if (id === 'closeHelp') { helpOpen = false; markUiDirty(); return; }
   if (id === 'back') {
@@ -963,7 +966,9 @@ window.addEventListener('keydown', ev => {
     return;
   }
   if (screen === 'title') {
+    if (showcaseOpen) { showcaseOpen = false; markUiDirty(); return; }
     if (helpOpen) { helpOpen = false; markUiDirty(); return; }
+    if (k === 'c') { showcaseOpen = true; markUiDirty(); return; }
     if (k === 'enter' || k === ' ') { screen = 'hub'; syncAtmosphere(); markUiDirty(); }
     return;
   }
@@ -1061,7 +1066,7 @@ function computeUiKey(): string {
   if (screen === 'battle' && state) return `battle:${battleHudKey(state, battleOpts())}`;
   if (screen === 'reward' && state && run) return `reward:${run.floor}:${rewards.map(r => r.id).join(',')}:${battleHudKey(state, battleOpts())}`;
   if (screen === 'end' && run && endSummary) return `end:${run.floor}:${run.phase}:${endSummary.dustGained}`;
-  if (screen === 'title') return `title:${helpOpen ? 1 : 0}:${save.bestFloor}:${save.clears}:${save.dust}`;
+  if (screen === 'title') return `title:${helpOpen ? 1 : 0}:${showcaseOpen ? 1 : 0}:${save.bestFloor}:${save.clears}:${save.dust}`;
   if (screen === 'hub') return `hub:${save.dust}:${save.bestFloor}:${save.runs}:${save.pulls}:${save.relicsSeen.length}:${save.enemiesSeen.length}:${save.milestones?.length ?? 0}:${savedRun?.floor ?? 0}:${milestonesOpen ? 1 : 0}:${audioOpen ? 1 : 0}:${sfx.muted ? 1 : 0}`;
   if (screen === 'party') return `party:${selectedHero ?? ''}:${save.partyOrder.join(',')}`;
   if (screen === 'collection') return `col:${colTab}:${save.relicsSeen.length}:${save.enemiesSeen.length}:${Object.values(save.classes).join(',')}`;
@@ -1091,7 +1096,7 @@ function syncDom(): void {
   } else if (screen === 'end' && state && run && endSummary) {
     html = renderBattleHudHtml(state, portraits, battleOpts()) + renderEndModalDom(run, endSummary, save, portraits);
   } else if (screen === 'title') {
-    html = renderTitleDom(save, helpOpen);
+    html = renderTitleDom(save, helpOpen, showcaseOpen);
   } else if (screen === 'hub') {
     html = renderHubDom(save, portraits, {
       savedRun, milestonesOpen, audioOpen,
@@ -1138,7 +1143,7 @@ function loop(): void {
     renderBattleStage(fxCtx, state, fx, now);
   } else {
     fxCtx.clearRect(0, 0, VIEW_W, VIEW_H);
-    renderShellBackdrop(now, save.partyOrder);
+    renderShellBackdrop(now, save.partyOrder, screen === 'title' && showcaseOpen);
   }
   syncDom();
   requestAnimationFrame(loop);
@@ -1150,7 +1155,7 @@ async function boot(): Promise<void> {
   try {
     assets = await loadAssets();
     portraits = buildPortraitCache(assets);
-    initStage(stageCanvas, assets);
+    await initStage(stageCanvas, assets);
     stageReady = true;
     syncAtmosphere();
     markUiDirty();
@@ -1180,6 +1185,7 @@ if (import.meta.env.DEV) {
     get autoBattle() { return autoBattle; },
     get fastMode() { return fastMode; },
     get paused() { return pauseOpen; },
+    get showcase() { return showcaseOpen; },
     get comboPoints() { return state?.comboPoints ?? 0; },
     giveComboPoints(n: number) { if (state) { state.comboPoints = Math.min(3, state.comboPoints + n); markUiDirty(); } },
     setFloor(f: number) { if (run) { run.floor = f; setStageBiome(f); markUiDirty(); } },

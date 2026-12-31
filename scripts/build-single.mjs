@@ -18,20 +18,22 @@ html = html.replace(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g,
 html = html.replace(/<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/g,
   (_, src) => `<script type="module">${readAsset(src)}</script>`);
 
-// 贴图 → dataURL 映射，由 src/ui/sprites.ts 的 load() 读取
+// 贴图与 Blender GLB → dataURL 映射，由运行时资源加载器读取
 const map = {};
 const walk = (dir) => {
   for (const f of fs.readdirSync(dir)) {
     const p = path.join(dir, f);
     if (fs.statSync(p).isDirectory()) walk(p);
-    else if (/\.(png|jpe?g|webp)$/i.test(f)) {
+    else if (/\.(png|jpe?g|webp|glb)$/i.test(f)) {
       const key = '/' + path.relative('public', p).split(path.sep).join('/');
-      const mime = /\.png$/i.test(f) ? 'image/png' : /\.webp$/i.test(f) ? 'image/webp' : 'image/jpeg';
+      const mime = /\.glb$/i.test(f) ? 'model/gltf-binary'
+        : /\.png$/i.test(f) ? 'image/png' : /\.webp$/i.test(f) ? 'image/webp' : 'image/jpeg';
       map[key] = `data:${mime};base64,` + fs.readFileSync(p).toString('base64');
     }
   }
 };
 walk(path.join('public', 'assets'));
+walk(path.join('public', 'models'));
 html = html.replace('<head>', `<head>\n  <script>window.__ASSETS__=${JSON.stringify(map)};</script>`);
 
 if (/\bsrc="\.?\/?assets\//.test(html)) console.warn('警告：HTML 中仍有未内联的本地资源引用');

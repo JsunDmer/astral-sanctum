@@ -324,6 +324,7 @@
    ========================================================================== */
 .title-screen {
   display: flex;
+  background: linear-gradient(180deg, rgba(5, 7, 12, 0.62) 0%, rgba(5, 7, 12, 0.22) 29%, transparent 48%, rgba(5, 7, 12, 0.16) 68%, rgba(5, 7, 12, 0.64) 100%);
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
@@ -405,6 +406,68 @@
 .title-archive b {
   font-family: var(--mono);
   color: var(--gold-hi);
+}
+
+.showcase-screen {
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(5, 8, 13, 0.52), transparent 26%, transparent 76%, rgba(5, 8, 13, 0.32)),
+    linear-gradient(0deg, rgba(5, 8, 13, 0.46), transparent 22%);
+}
+.showcase-caption {
+  position: absolute;
+  top: 52px;
+  left: 48px;
+  padding-left: 18px;
+  border-left: 2px solid var(--gold);
+  text-shadow: 0 2px 12px #05070c;
+}
+.showcase-caption .eyebrow {
+  font: 10px var(--mono);
+  letter-spacing: 3px;
+  color: var(--gold-hi);
+}
+.showcase-caption h2 {
+  margin: 8px 0 4px;
+  font-size: 34px;
+  letter-spacing: 8px;
+  color: var(--ivory);
+}
+.showcase-caption p {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: rgba(240, 232, 216, 0.72);
+}
+.showcase-index {
+  position: absolute;
+  top: 54px;
+  right: 48px;
+  display: grid;
+  justify-items: end;
+  color: var(--gold-hi);
+  text-shadow: 0 2px 10px #05070c;
+}
+.showcase-index span, .showcase-index small {
+  font: 9px var(--mono);
+  letter-spacing: 2px;
+}
+.showcase-index b {
+  font: 46px var(--mono);
+  line-height: 1.1;
+}
+.showcase-index i {
+  width: 72px;
+  height: 1px;
+  margin: 7px 0;
+  background: linear-gradient(90deg, transparent, var(--gold));
+}
+.showcase-exit {
+  position: absolute;
+  right: 48px;
+  bottom: 54px;
+  min-width: 156px;
+  pointer-events: auto;
 }
 
 /* ==========================================================================

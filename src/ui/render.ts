@@ -45,10 +45,10 @@ let stage: Stage3D | null = null;
 let customEnemySprites = new Set<string>();
 
 /** 初始化 3D 舞台。WebGL 不可用时会抛错，由入口显示 */
-export function initStage(canvas: HTMLCanvasElement, assets: Assets): void {
+export async function initStage(canvas: HTMLCanvasElement, assets: Assets): Promise<void> {
   stage?.dispose();
   customEnemySprites = new Set(Object.keys(assets.enemySprites ?? {}));
-  stage = createStage3D(canvas, assets.chars, assets.boss, assets.enemySprites);
+  stage = await createStage3D(canvas, assets.chars, assets.boss, assets.enemySprites);
 }
 
 /** 释放 3D 舞台 */
@@ -108,9 +108,9 @@ export function triggerStageVfx(events: FxEvent[], s: BattleState, now: number):
 }
 
 /** 外壳界面背景：活态 3D 黄昏神殿巡航镜头 + 待机小队 */
-export function renderShellBackdrop(now: number, partyIds?: string[]): void {
+export function renderShellBackdrop(now: number, partyIds?: string[], showcase?: boolean): void {
   if (!stage) return;
-  stage.renderBackdrop(now, partyIds);
+  stage.renderBackdrop(now, partyIds, showcase);
 }
 
 /** 战斗画面每帧渲染：3D 舞台 + 透明 2D 飘字/横幅层 */

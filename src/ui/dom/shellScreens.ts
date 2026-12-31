@@ -61,7 +61,7 @@ function shellHeader(title: string, dust: number, backLabel?: string): string {
 // ============================================================================
 // 1. 标题页（中央敞开欣赏 3D 黄昏石殿与待机小队）
 // ============================================================================
-export function renderTitleDom(save: MetaSave, helpOpen: boolean): string {
+export function renderTitleDom(save: MetaSave, helpOpen: boolean, showcaseOpen = false): string {
   const helpModal = helpOpen ? `
     <div class="modal-backdrop" data-action="closeHelp">
       <div class="octo-panel ornate" style="width:660px;padding:28px 34px;text-align:center" data-action="closeHelp">
@@ -76,6 +76,21 @@ export function renderTitleDom(save: MetaSave, helpOpen: boolean): string {
         <div style="margin-top:22px;font-size:12px;color:var(--gold);letter-spacing:2px">点击任意处或按任意键关闭</div>
       </div>
     </div>` : '';
+
+  if (showcaseOpen) return `
+    <div class="screen-layer showcase-screen">
+      <div class="showcase-caption">
+        <div class="eyebrow">BLENDER · REAL-TIME DIORAMA</div>
+        <h2>星穹圣殿</h2>
+        <p>暖砂岩遗迹 / 青铜星象仪 / 实时光影</p>
+      </div>
+      <div class="showcase-index"><span>MODEL STUDY</span><b>01</b><i></i><small>HAND-BUILT IN BLENDER</small></div>
+      <button class="octo-btn showcase-exit" data-action="closeShowcase">
+        <span class="btn-title">返回标题</span>
+        <span class="btn-sub">Esc · 结束巡览</span>
+      </button>
+      <div class="shell-footer">电影巡航中 · 移动鼠标调整观察角度 · 全部建筑由 Blender 建模</div>
+    </div>`;
 
   return `
     <div class="screen-layer title-screen">
@@ -99,6 +114,10 @@ export function renderTitleDom(save: MetaSave, helpOpen: boolean): string {
             <span class="btn-title">进入游戏</span>
             <span class="btn-sub">按 Enter 启程冒险</span>
           </button>
+          <button class="octo-btn" data-action="showcase">
+            <span class="btn-title">3D 巡览</span>
+            <span class="btn-sub">Blender 精制场景</span>
+          </button>
           <button class="octo-btn" data-action="help">
             <span class="btn-title">操作说明</span>
             <span class="btn-sub">机制与快捷键一览</span>
@@ -110,7 +129,7 @@ export function renderTitleDom(save: MetaSave, helpOpen: boolean): string {
           <span>持有星尘 <b>${save.dust}</b></span>
         </div>
       </div>
-      <div class="shell-footer">Enter 进入 · 鼠标悬停移动体验 3D 圣殿视差</div>
+      <div class="shell-footer">Enter 进入 · C 开启 3D 巡览 · 鼠标体验圣殿视差</div>
       ${helpModal}
     </div>`;
 }

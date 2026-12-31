@@ -32,7 +32,7 @@ const BIOMES: Record<BiomeId, BiomePalette> = {
   dusk: {
     bg: 0x2b2434, fog: 0x7c5b52,
     hemiSky: 0x8aa8d6, hemiGround: 0x7c5c42,
-    sun: 0xffcf87, sunIntensity: 2.55,
+    sun: 0xffcf87, sunIntensity: 1.65,
     rim: 0x6ec3e8,
     brazier: 0xff9b3d, outerFlame: 0xff8c2b, innerFlame: 0xfff0b0, halo: 0xffaa44,
     beam: 0xffd796, dust: 0xffe4a8, ember: 0xffaa42,
@@ -40,7 +40,7 @@ const BIOMES: Record<BiomeId, BiomePalette> = {
   moon: {
     bg: 0x161f32, fog: 0x3b4f6e,
     hemiSky: 0x7bb2e8, hemiGround: 0x3f4c63,
-    sun: 0xb7d9ff, sunIntensity: 2.15,
+    sun: 0xb7d9ff, sunIntensity: 1.45,
     rim: 0x5ae2dc,
     brazier: 0x4fd8e8, outerFlame: 0x38b8d6, innerFlame: 0xdffeff, halo: 0x5ee0f5,
     beam: 0xa6d4ff, dust: 0xbbe8ff, ember: 0x6ceeff,
@@ -48,7 +48,7 @@ const BIOMES: Record<BiomeId, BiomePalette> = {
   lava: {
     bg: 0x2b1414, fog: 0x753528,
     hemiSky: 0xd97352, hemiGround: 0x6b2f1f,
-    sun: 0xff9152, sunIntensity: 2.65,
+    sun: 0xff9152, sunIntensity: 1.7,
     rim: 0xffc66e,
     brazier: 0xff5a22, outerFlame: 0xff451a, innerFlame: 0xffe48c, halo: 0xff6b2e,
     beam: 0xffa466, dust: 0xffc082, ember: 0xff6229,
@@ -56,7 +56,7 @@ const BIOMES: Record<BiomeId, BiomePalette> = {
   abyss: {
     bg: 0x1a122b, fog: 0x432b63,
     hemiSky: 0x9b7ee6, hemiGround: 0x46325e,
-    sun: 0xe6c8ff, sunIntensity: 2.35,
+    sun: 0xe6c8ff, sunIntensity: 1.55,
     rim: 0xf0c265,
     brazier: 0xb36bff, outerFlame: 0x9b4dff, innerFlame: 0xf5e0ff, halo: 0xc280ff,
     beam: 0xf5d68e, dust: 0xe8c4ff, ember: 0xc77dff,
@@ -69,7 +69,7 @@ export interface Lighting {
 }
 
 const BRAZIER_COLOR = 0xff9b3d;
-const BRAZIER_INTENSITY = 9.5;
+const BRAZIER_INTENSITY = 4.6;
 const FLICKER = 0.14;
 
 export function createLighting(
@@ -79,11 +79,11 @@ export function createLighting(
   disposer: { dispose(): void }[],
 ): Lighting {
   // 1. 暖冷双色半球环境光：天空淡靛紫 vs 地面暖砂岩反光
-  const hemi = new THREE.HemisphereLight(0x8aa8d6, 0x7c5c42, 1.05);
+  const hemi = new THREE.HemisphereLight(0x8aa8d6, 0x7c5c42, 0.68);
   scene.add(hemi);
 
   // 2. 低角度夕阳主光（从左后上方斜射向战场，拉出清晰的像素角色影子与石柱长影）
-  const sun = new THREE.DirectionalLight(0xffcf87, 2.55);
+  const sun = new THREE.DirectionalLight(0xffcf87, 1.65);
   sun.position.set(-11.5, 11.5, -5.5);
   sun.target.position.set(1.2, 0, 0.5);
   sun.castShadow = true;
@@ -99,7 +99,7 @@ export function createLighting(
   scene.add(sun, sun.target);
 
   // 3. 柔和冷青侧轮廓光（勾出暗面石柱与角色立体边缘）
-  const rim = new THREE.DirectionalLight(0x6ec3e8, 0.72);
+  const rim = new THREE.DirectionalLight(0x6ec3e8, 0.48);
   rim.position.set(9.5, 5.5, 8.0);
   scene.add(rim);
 
@@ -112,7 +112,7 @@ export function createLighting(
     map: tex.softGlow,
     color: 0xffaa44,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.38,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
